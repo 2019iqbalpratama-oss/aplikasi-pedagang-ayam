@@ -1,0 +1,122 @@
+// ============================================================================
+// API Client — Sistem Dagang Ayam
+// Base URL diambil dari environment variable VITE_API_URL (Vercel / .env)
+// dengan fallback default ke backend lokal http://localhost:3001/api
+// ============================================================================
+
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
+).replace(/\/+$/, '');
+
+export class ApiError extends Error {
+  constructor(message, status, isNetworkError = false) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.isNetworkError = isNetworkError;
+  }
+}
+
+async function request(path, options = {}) {
+  const url = `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
+
+  let response;
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(options.headers || {}),
+      },
+    });
+  } catch {
+    throw new ApiError(
+      'Tidak dapat terhubung ke server API.',
+      0,
+      true
+    );
+  }
+
+  let data = null;
+  const contentType = response.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
+  }
+
+  if (!response.ok) {
+    const message =
+      (data && data.message) || `Permintaan gagal dengan status ${response.status}.`;
+    throw new ApiError(message, response.status, false);
+  }
+
+  return data;
+}
+
+export const api = {
+  checkHealth() {
+    return request('/health');
+  },
+
+  fetchPublicUsers() {
+    return request('/users/public');
+  },
+
+  login(id_user, pin) {
+    return request('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ id_user, pin }),
+    });
+  },
+
+  fetchItems() {
+    return request('/items');
+  },
+
+  updateItemPrices(prices, updatedBy = 'ADM-001') {
+    return request('/admin/items/prices', {
+      method: 'PUT',
+      body: JSON.stringify({ prices, updated_by: updatedBy }),
+    });
+  },
+
+  fetchTodayTransactions(idUser) {
+    const query = idUser ? `?id_user=${encodeURIComponent(idUser)}` : '';
+    return request(`/transactions/today${query}`);
+  },
+
+  createTransaction(payload) {
+    return request('/transactions', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  settleTransaction(idTransaksi) {
+    return request(`/transactions/${encodeURIComponent(idTransaksi)}/settle`, {
+      method: 'PATCH',
+    });
+  },
+
+  fetchAdminUsers() {
+    return request('/admin/users');
+  },
+
+  createMerchant({ nama, pin }) {
+    return request('/admin/users', {
+      method: 'POST',
+      body: JSON.stringify({ nama, pin }),
+    });
+  },
+
+  toggleUserStatus(idUser) {
+    return request(`/admin/users/${encodeURIComponent(idUser)}/status`, {
+      method: 'PATCH',
+    });
+  },
+};
+
+export default api;
