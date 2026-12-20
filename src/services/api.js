@@ -1,11 +1,15 @@
 // ============================================================================
 // API Client — Sistem Dagang Ayam
-// Base URL diambil dari environment variable VITE_API_URL (Vercel / .env)
-// dengan fallback default ke backend lokal http://localhost:3001/api
+// - Jika VITE_API_URL diisi: pakai URL tersebut
+// - Jika kosong di production (Vercel): otomatis pakai relative path "/api"
+//   (satu domain dengan Vercel, bebas CORS)
+// - Jika kosong di development lokal: fallback ke "http://localhost:3001/api"
 // ============================================================================
 
+const rawApiUrl = import.meta.env.VITE_API_URL?.trim();
+
 export const API_BASE_URL = (
-  import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
+  rawApiUrl || (import.meta.env.PROD ? '/api' : 'http://localhost:3001/api')
 ).replace(/\/+$/, '');
 
 export class ApiError extends Error {

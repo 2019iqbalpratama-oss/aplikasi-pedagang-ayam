@@ -9,7 +9,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
     "lucide-react": "^0.511.0",
+    "pg": "^8.13.3",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

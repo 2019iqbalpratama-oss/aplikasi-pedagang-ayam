@@ -30,7 +30,7 @@ pool.on('error', (err) => {
 });
 
 // ============================================================================
-// Konfigurasi CORS (Mengizinkan FRONTEND_URL Vercel & http://localhost:5173)
+// Konfigurasi CORS (Same-Origin Vercel, FRONTEND_URL, & http://localhost:5173)
 // ============================================================================
 const normalizeOrigin = (url) => String(url || '').trim().replace(/\/+$/, '');
 
@@ -38,6 +38,10 @@ const allowedOrigins = new Set(
   [
     'http://localhost:5173',
     'http://127.0.0.1:5173',
+    ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
+    ...(process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? [`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`]
+      : []),
     ...(process.env.FRONTEND_URL
       ? process.env.FRONTEND_URL.split(',').map((u) => normalizeOrigin(u))
       : []),
@@ -45,18 +49,33 @@ const allowedOrigins = new Set(
 );
 
 app.use(
-  cors({
-    origin(origin, callback) {
-      // Izinkan request tanpa Origin (health check, curl, Postman, server-to-server)
-      if (!origin) return callback(null, true);
-      if (allowedOrigins.has(normalizeOrigin(origin))) {
-        return callback(null, true);
-      }
-      return callback(new Error(`Origin tidak diizinkan oleh CORS: ${origin}`));
-    },
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
-    credentials: true,
+  cors((req, callback) => {
+    const origin = req.header('Origin');
+    const requestHost = req.header('x-forwarded-host') || req.header('host');
+
+    // Izinkan request tanpa Origin (health check, curl, server-to-server)
+    if (!origin) {
+      return callback(null, { origin: true, credentials: true });
+    }
+
+    // Izinkan same-origin otomatis (Frontend & API di domain Vercel yang sama)
+    let isSameHost = false;
+    try {
+      isSameHost = Boolean(requestHost && new URL(origin).host === requestHost);
+    } catch {
+      isSameHost = false;
+    }
+
+    if (isSameHost || allowedOrigins.has(normalizeOrigin(origin))) {
+      return callback(null, {
+        origin: true,
+        methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+        allowedHeaders: ['Content-Type', 'Authorization'],
+        credentials: true,
+      });
+    }
+
+    return callback(new Error(`Origin tidak diizinkan oleh CORS: ${origin}`));
   })
 );
 
@@ -594,6 +613,11 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ message: err.message || 'Internal Server Error' });
 });
 
-app.listen(PORT, () => {
-  console.log(`Server Sistem Dagang Ayam berjalan di port ${PORT}`);
-});
+// Jalankan server standalone hanya saat dieksekusi langsung (bukan Vercel Serverless)
+if (require.main === module && !process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`Server Sistem Dagang Ayam berjalan di port ${PORT}`);
+  });
+}
+
+module.exports = app;
