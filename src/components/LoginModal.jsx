@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   ShieldCheck,
   Store,
+  Leaf,
   KeyRound,
   UserCheck,
   Eye,
@@ -57,33 +58,38 @@ export default function LoginModal({ users, onLogin }) {
     }
   };
 
+  const renderRoleIcon = (role) => {
+    if (role === 'admin') return <ShieldCheck className="w-4 h-4 shrink-0 text-slate-700" />;
+    if (role === 'sayuran') return <Leaf className="w-4 h-4 shrink-0 text-emerald-700" />;
+    return <Store className="w-4 h-4 shrink-0 text-emerald-800" />;
+  };
+
   return (
-    <div className="min-h-dvh bg-gradient-to-b from-emerald-900 via-emerald-800 to-slate-900 flex flex-col justify-center px-4 py-6">
+    <div className="min-h-dvh bg-[#F6F8F7] flex flex-col justify-center px-4 py-8">
       <div className="w-full max-w-md mx-auto">
-        {/* Brand Header */}
+        {/* Clean Minimal Brand Header */}
         <div className="text-center mb-6">
-          <div className="w-16 h-16 rounded-2xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center mx-auto mb-3 shadow-lg">
-            <Store className="w-9 h-9 text-emerald-200" />
+          <div className="w-14 h-14 rounded-2xl bg-emerald-800 text-white flex items-center justify-center mx-auto mb-3 shadow-sm">
+            <Store className="w-7 h-7" />
           </div>
-          <h1 className="text-2xl font-extrabold text-white tracking-tight">
+          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
             Sistem Dagang Ayam
           </h1>
-          <p className="text-emerald-200/90 text-sm mt-1">
-            Kasir Mobile Satu Tangan &bull; Manajemen Pasar
+          <p className="text-slate-500 text-sm mt-1">
+            Kasir Pasar Satu Tangan &bull; Manajemen Lapak
           </p>
         </div>
 
-        {/* Login Card */}
-        <div className="bg-white rounded-3xl shadow-2xl p-5 sm:p-6 border border-slate-200">
+        {/* Glossy Login Card */}
+        <div className="glass-card rounded-3xl p-5 sm:p-6">
           {/* Quick Account Picker */}
           <div className="mb-5">
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2.5">
               Pilih Cepat Akun
             </p>
             <div className="grid grid-cols-2 gap-2">
               {users.map((u) => {
                 const isSelected = userId.trim().toUpperCase() === u.id_user;
-                const isAdmin = u.role === 'admin';
                 const isInactive = u.status !== 'aktif';
 
                 return (
@@ -91,27 +97,19 @@ export default function LoginModal({ users, onLogin }) {
                     key={u.id_user}
                     type="button"
                     onClick={() => handleQuickSelect(u.id_user)}
-                    className={`min-h-12 px-3 py-2 rounded-xl border-2 text-left transition-all active:scale-[0.98] flex items-center gap-2 ${
+                    className={`min-h-12 px-3 py-2 rounded-xl border text-left transition-all active:scale-[0.98] flex items-center gap-2.5 ${
                       isSelected
-                        ? isAdmin
-                          ? 'border-amber-500 bg-amber-50 text-amber-950 shadow-sm'
-                          : 'border-emerald-600 bg-emerald-50 text-emerald-950 shadow-sm'
-                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300'
-                    } ${isInactive ? 'opacity-60' : ''}`}
+                        ? 'border-emerald-700 bg-emerald-50/70 text-emerald-950 shadow-xs ring-1 ring-emerald-700/20'
+                        : 'border-slate-200/90 bg-white text-slate-700 hover:border-slate-300'
+                    } ${isInactive ? 'opacity-50' : ''}`}
                   >
-                    {isAdmin ? (
-                      <ShieldCheck className="w-5 h-5 shrink-0 text-amber-600" />
-                    ) : (
-                      <Store className="w-5 h-5 shrink-0 text-emerald-600" />
-                    )}
+                    {renderRoleIcon(u.role)}
                     <div className="min-w-0">
-                      <div className="text-xs font-extrabold leading-tight truncate">
+                      <div className="text-xs font-bold leading-tight truncate">
                         {u.id_user}
                         {isInactive ? ' (OFF)' : ''}
                       </div>
-                      <div className="text-[11px] text-slate-500 truncate">
-                        {u.nama}
-                      </div>
+                      <div className="text-[11px] text-slate-500 truncate">{u.nama}</div>
                     </div>
                   </button>
                 );
@@ -124,7 +122,7 @@ export default function LoginModal({ users, onLogin }) {
             <div>
               <label
                 htmlFor="login-user-id"
-                className="block text-sm font-bold text-slate-700 mb-1.5"
+                className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5"
               >
                 ID User
               </label>
@@ -138,10 +136,10 @@ export default function LoginModal({ users, onLogin }) {
                     setUserId(e.target.value.toUpperCase());
                     if (error) setError('');
                   }}
-                  placeholder="Contoh: PDG-001 atau ADM-001"
+                  placeholder="Contoh: PDG-001, SYR-001, ADM-001"
                   autoCapitalize="characters"
                   autoComplete="username"
-                  className="w-full min-h-12 pl-11 pr-4 rounded-xl border-2 border-slate-300 bg-slate-50 text-slate-900 font-bold text-base tracking-wide focus:border-emerald-600 focus:bg-white focus:outline-none"
+                  className="w-full min-h-12 pl-11 pr-4 rounded-xl border border-slate-200 bg-white text-slate-900 font-bold text-base tracking-wide focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 focus:outline-none"
                 />
               </div>
             </div>
@@ -150,7 +148,7 @@ export default function LoginModal({ users, onLogin }) {
             <div>
               <label
                 htmlFor="login-pin"
-                className="block text-sm font-bold text-slate-700 mb-1.5"
+                className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5"
               >
                 PIN (4–6 Angka)
               </label>
@@ -163,15 +161,15 @@ export default function LoginModal({ users, onLogin }) {
                   pattern="[0-9]*"
                   value={pin}
                   onChange={handlePinChange}
-                  placeholder="Masukkan PIN..."
+                  placeholder="Masukkan PIN"
                   autoComplete="current-password"
-                  className="w-full min-h-12 pl-11 pr-12 rounded-xl border-2 border-slate-300 bg-slate-50 text-slate-900 font-extrabold text-xl tracking-[0.35em] focus:border-emerald-600 focus:bg-white focus:outline-none tabular-nums"
+                  className="w-full min-h-12 pl-11 pr-12 rounded-xl border border-slate-200 bg-white text-slate-900 font-extrabold text-xl tracking-[0.35em] focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 focus:outline-none tabular-nums"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPin((prev) => !prev)}
                   aria-label={showPin ? 'Sembunyikan PIN' : 'Lihat PIN'}
-                  className="absolute right-1 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700"
                 >
                   {showPin ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                 </button>
@@ -180,33 +178,34 @@ export default function LoginModal({ users, onLogin }) {
 
             {/* Error Alert */}
             {error && (
-              <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-semibold">
-                <AlertCircle className="w-5 h-5 shrink-0 text-rose-600 mt-0.5" />
+              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-semibold">
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
                 <span>{error}</span>
               </div>
             )}
 
-            {/* Submit Button (>= 48px, extra tall 56px for thumb) */}
+            {/* Submit Button */}
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full min-h-14 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-60 text-white font-extrabold text-lg shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 transition-all active:scale-[0.99]"
+              className="w-full min-h-14 rounded-2xl bg-emerald-800 hover:bg-emerald-900 active:scale-[0.99] disabled:opacity-60 text-white font-bold text-base shadow-sm flex items-center justify-center gap-2 transition-all"
             >
               <LogIn className="w-5 h-5" />
-              {isSubmitting ? 'MEMVERIFIKASI...' : 'MASUK KASIR'}
+              {isSubmitting ? 'Memverifikasi...' : 'Masuk Kasir'}
             </button>
           </form>
 
-          {/* Info PIN Demo */}
-          <div className="mt-5 pt-4 border-t border-slate-200 text-center text-xs text-slate-500 space-y-1">
-            <p className="font-semibold text-slate-600">Info PIN Demo:</p>
+          {/* Info PIN Default */}
+          <div className="mt-5 pt-4 border-t border-slate-100 text-center text-xs text-slate-500 space-y-1">
+            <p className="font-semibold text-slate-600">PIN Default</p>
             <p>
-              Pedagang (<span className="font-mono font-bold text-slate-700">Musa / Hucen / Aldi</span>):{' '}
-              <span className="font-mono font-bold text-emerald-700">1234</span>
+              Pedagang Ayam (<span className="font-mono font-semibold text-slate-700">PDG-001..003</span>):{' '}
+              <span className="font-mono font-bold text-emerald-800">1234</span>
             </p>
             <p>
-              Admin Super (<span className="font-mono font-bold text-slate-700">ADM-001</span>):{' '}
-              <span className="font-mono font-bold text-amber-700">123456</span>
+              Toko Sayuran (<span className="font-mono font-semibold text-slate-700">SYR-001</span>) &amp; Admin (
+              <span className="font-mono font-semibold text-slate-700">ADM-001</span>):{' '}
+              <span className="font-mono font-bold text-emerald-800">123456</span>
             </p>
           </div>
         </div>

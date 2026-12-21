@@ -27,7 +27,9 @@ git push -u origin main
 ### Opsi A — Neon (Direkomendasikan)
 1. Login ke [neon.tech](https://neon.tech) lalu buat project baru (misal: `sistem-dagang-ayam`).
 2. Buka menu **SQL Editor** di dashboard Neon.
-3. Salin seluruh isi file `backend/schema.sql` lalu klik **Run** (aman dijalankan berulang kali; otomatis membuat tabel, indeks, serta seed akun `ADM-001`, `PDG-001`–`PDG-003`, dan 7 item ayam).
+3. Jalankan SQL berikut:
+   - **Database baru:** Salin seluruh isi file `backend/schema.sql` lalu klik **Run**.
+   - **Database lama (sudah pernah menjalankan `schema.sql` sebelumnya):** Salin seluruh isi file `backend/migration_v2.sql` lalu klik **Run** (aman & idempotent dengan `IF NOT EXISTS`, menambahkan fitur gram acak/nominal, Ati Ampela `pcs`, harga khusus per user, QRIS, serta akun `SYR-001`).
 4. Buka menu **Connection Details** dan salin **Connection String** (contoh: `postgresql://user:pass@ep-xxx.ap-southeast-1.aws.neon.tech/neondb?sslmode=require`).
 
 ### Opsi B — Supabase
@@ -74,3 +76,4 @@ Buka URL Vercel Anda di browser:
 | `PDG-001` | Musa | `pedagang` | `1234` |
 | `PDG-002` | Hucen | `pedagang` | `1234` |
 | `PDG-003` | Aldi | `pedagang` | `1234` |
+| `SYR-001` | Toko Sayuran | `sayuran` | `123456` |

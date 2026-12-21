@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import LoginModal from './components/LoginModal';
 import KasirMobile from './components/KasirMobile';
+import KasirSayuran from './components/KasirSayuran';
 import RiwayatPedagang from './components/RiwayatPedagang';
 import AdminDashboard from './components/AdminDashboard';
 import api from './services/api';
@@ -9,7 +10,7 @@ import {
   INITIAL_USERS,
   STORAGE_KEYS,
   createInitialTransactions,
-  generateNextMerchantId,
+  generateNextUserId,
   generateTransactionId,
   isSameLocalDay,
 } from './data/mockData';
@@ -115,7 +116,7 @@ export default function App() {
     syncFromApi(activeUser?.role);
   }, [activeUser?.role, syncFromApi]);
 
-  // Sinkronisasi real-time antar tab browser (fallback lokal)
+  // Sinkronisasi antar tab browser (fallback lokal)
   useEffect(() => {
     const handleStorageSync = (e) => {
       if (e.key === STORAGE_KEYS.ITEMS && e.newValue) {
@@ -150,9 +151,9 @@ export default function App() {
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
   }, [transactions]);
 
-  // Transaksi hari ini khusus pedagang yang sedang login
-  const activeMerchantTodayTxs = useMemo(() => {
-    if (!activeUser || activeUser.role !== 'pedagang') return [];
+  // Transaksi hari ini khusus pedagang ayam / toko sayuran yang sedang login
+  const activeUserTodayTxs = useMemo(() => {
+    if (!activeUser || activeUser.role === 'admin') return [];
     return todayTransactions.filter((tx) => tx.id_user === activeUser.id_user);
   }, [todayTransactions, activeUser]);
 
@@ -173,12 +174,10 @@ export default function App() {
       await syncFromApi(loggedInUser.role);
       return { ok: true };
     } catch (err) {
-      // Jika backend merespons (PIN salah / akun nonaktif / tidak ditemukan), tampilkan error server
       if (!err.isNetworkError) {
         return { ok: false, error: err.message };
       }
 
-      // Fallback offline ke data lokal jika server API tidak terjangkau
       const foundUser = users.find((u) => u.id_user.toUpperCase() === normalizedId);
       if (!foundUser) {
         return { ok: false, error: `ID User "${normalizedId}" tidak ditemukan.` };
@@ -205,19 +204,26 @@ export default function App() {
   };
 
   const handleSaveTransaction = async ({
+    item_type = 'ayam',
     items: soldItems,
     total_berat_kg,
+    total_pcs = 0,
     total_bayar,
+    final_total_bayar,
     metode_bayar,
     nama_pembeli,
+    catatan = '',
   }) => {
     if (!activeUser) return null;
 
     try {
       const created = await api.createTransaction({
         id_user: activeUser.id_user,
+        item_type,
         metode_bayar,
         nama_pembeli: metode_bayar === 'BON/HUTANG' ? nama_pembeli : '',
+        final_total_bayar,
+        catatan,
         items: soldItems,
       });
       setTransactions((prev) => [created, ...prev]);
@@ -231,13 +237,58 @@ export default function App() {
         id_transaksi: generateTransactionId(transactions),
         id_user: activeUser.id_user,
         nama_pedagang: activeUser.nama,
+        user_role: activeUser.role,
+        item_type,
         timestamp: new Date().toISOString(),
         metode_bayar,
         nama_pembeli: metode_bayar === 'BON/HUTANG' ? nama_pembeli : '',
         status_lunas: metode_bayar !== 'BON/HUTANG',
         items: soldItems,
-        total_berat_kg,
+        total_berat_kg: total_berat_kg || 0,
+        total_pcs: total_pcs || 0,
+        total_bayar: final_total_bayar || total_bayar,
+        catatan,
+      };
+
+      setTransactions((prev) => [newTx, ...prev]);
+      return newTx;
+    }
+  };
+
+  const handleSaveSayuranTransaction = async ({ total_bayar, catatan = '' }) => {
+    if (!activeUser) return null;
+
+    try {
+      const created = await api.createTransaction({
+        id_user: activeUser.id_user,
+        item_type: 'sayuran',
+        metode_bayar: 'QRIS',
         total_bayar,
+        catatan,
+        items: [],
+      });
+      setTransactions((prev) => [created, ...prev]);
+      return created;
+    } catch (err) {
+      if (!err.isNetworkError) {
+        throw err;
+      }
+
+      const newTx = {
+        id_transaksi: generateTransactionId(transactions),
+        id_user: activeUser.id_user,
+        nama_pedagang: activeUser.nama,
+        user_role: 'sayuran',
+        item_type: 'sayuran',
+        timestamp: new Date().toISOString(),
+        metode_bayar: 'QRIS',
+        nama_pembeli: '',
+        status_lunas: true,
+        items: [],
+        total_berat_kg: 0,
+        total_pcs: 0,
+        total_bayar,
+        catatan,
       };
 
       setTransactions((prev) => [newTx, ...prev]);
@@ -287,9 +338,21 @@ export default function App() {
     );
   };
 
-  const handleAddMerchant = async ({ nama, pin }) => {
+  const handleAddMerchant = async ({
+    nama,
+    pin,
+    role = 'pedagang',
+    custom_price_per_kg = null,
+    custom_price_per_pcs = null,
+  }) => {
     try {
-      const created = await api.createMerchant({ nama, pin });
+      const created = await api.createMerchant({
+        nama,
+        pin,
+        role,
+        custom_price_per_kg,
+        custom_price_per_pcs,
+      });
       setUsers((prev) => [...prev, created]);
       return created;
     } catch (err) {
@@ -297,17 +360,38 @@ export default function App() {
         throw err;
       }
 
-      const nextId = generateNextMerchantId(users);
+      const nextId = generateNextUserId(users, role);
       const newUser = {
         id_user: nextId,
         nama,
-        role: 'pedagang',
+        role,
         pin,
         status: 'aktif',
+        custom_price_per_kg: role === 'pedagang' ? custom_price_per_kg : null,
+        custom_price_per_pcs: role === 'pedagang' ? custom_price_per_pcs : null,
         created_at: new Date().toISOString(),
       };
       setUsers((prev) => [...prev, newUser]);
       return newUser;
+    }
+  };
+
+  const handleUpdateUser = async (idUser, payload) => {
+    try {
+      const updated = await api.updateUser(idUser, payload);
+      setUsers((prev) =>
+        prev.map((u) => (u.id_user === idUser ? { ...u, ...updated } : u))
+      );
+      return updated;
+    } catch (err) {
+      if (!err.isNetworkError) {
+        throw err;
+      }
+
+      setUsers((prev) =>
+        prev.map((u) => (u.id_user === idUser ? { ...u, ...payload } : u))
+      );
+      return payload;
     }
   };
 
@@ -345,18 +429,31 @@ export default function App() {
         todayTransactions={todayTransactions}
         onUpdatePrices={handleUpdatePrices}
         onAddMerchant={handleAddMerchant}
+        onUpdateUser={handleUpdateUser}
         onToggleUserStatus={handleToggleUserStatus}
         onLogout={handleLogout}
       />
     );
   }
 
-  // Login sebagai Pedagang -> Layar Riwayat atau Layar Kasir Mobile
+  // Login sebagai Toko Sayuran (SYR-001) -> Layar Khusus Input QRIS (sembunyikan UI ayam)
+  if (activeUser.role === 'sayuran') {
+    return (
+      <KasirSayuran
+        activeUser={activeUser}
+        todayTransactions={activeUserTodayTxs}
+        onSaveSayuranTransaction={handleSaveSayuranTransaction}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
+  // Login sebagai Pedagang Ayam -> Layar Riwayat atau Layar Kasir Mobile
   if (merchantView === 'riwayat') {
     return (
       <RiwayatPedagang
         activeUser={activeUser}
-        transactions={activeMerchantTodayTxs}
+        transactions={activeUserTodayTxs}
         onBackToKasir={() => setMerchantView('kasir')}
         onSettleBon={handleSettleBon}
       />
@@ -367,7 +464,7 @@ export default function App() {
     <KasirMobile
       activeUser={activeUser}
       items={items}
-      todayTransactionCount={activeMerchantTodayTxs.length}
+      todayTransactionCount={activeUserTodayTxs.length}
       onSaveTransaction={handleSaveTransaction}
       onOpenHistory={() => setMerchantView('riwayat')}
       onLogout={handleLogout}

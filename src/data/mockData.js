@@ -1,18 +1,18 @@
 // ============================================================================
-// Data Awal (Seed), Konstanta Penyimpanan, & Utilitas Perhitungan Presisi
+// Data Awal (Seed), Konstanta Penyimpanan, & Utilitas Perhitungan Presisi (V3)
 // ============================================================================
 
 export const STORAGE_KEYS = {
-  USERS: 'sda_users_v2',
-  ITEMS: 'sda_items_v2',
-  TRANSACTIONS: 'sda_transactions_v2',
-  ACTIVE_USER_ID: 'sda_active_user_id_v2',
+  USERS: 'sda_users_v3',
+  ITEMS: 'sda_items_v3',
+  TRANSACTIONS: 'sda_transactions_v3',
+  ACTIVE_USER_ID: 'sda_active_user_id_v3',
 };
 
 export const PAYMENT_METHODS = [
-  { id: 'TUNAI', label: 'TUNAI', shortLabel: 'Tunai' },
-  { id: 'TRANSFER/QRIS', label: 'TRANSFER/QRIS', shortLabel: 'Transfer/QRIS' },
-  { id: 'BON/HUTANG', label: 'BON/HUTANG', shortLabel: 'Bon/Hutang' },
+  { id: 'TUNAI', label: 'Tunai' },
+  { id: 'QRIS', label: 'QRIS' },
+  { id: 'BON/HUTANG', label: 'Bon / Hutang' },
 ];
 
 // ----------------------------------------------------------------------------
@@ -27,6 +27,24 @@ export function parseDecimalInput(value) {
   const num = Number(normalized);
   if (!Number.isFinite(num) || num < 0) return 0;
   return num;
+}
+
+export function parseRupiahInput(value) {
+  if (value === null || value === undefined) return 0;
+  const digits = String(value).replace(/\D/g, '');
+  if (!digits) return 0;
+  const num = parseInt(digits, 10);
+  return Number.isFinite(num) && num >= 0 ? num : 0;
+}
+
+export function formatNumberID(value) {
+  const safe = Math.round(Number(value) || 0);
+  return safe.toLocaleString('id-ID');
+}
+
+export function formatRupiahInput(value) {
+  const num = parseRupiahInput(value);
+  return num > 0 ? num.toLocaleString('id-ID') : '';
 }
 
 export function kgToGrams(kg) {
@@ -55,6 +73,40 @@ export function calcSubtotal(kg, hargaPerKg) {
   return Math.round((grams * price) / 1000);
 }
 
+export function calcSubtotalFromGrams(grams, hargaPerKg) {
+  const safeGrams = Math.max(0, Math.round(Number(grams) || 0));
+  const price = Math.max(0, Math.round(Number(hargaPerKg) || 0));
+  return Math.round((safeGrams * price) / 1000);
+}
+
+export function calcGramsFromNominal(nominal, hargaPerKg) {
+  const amount = Math.max(0, Math.round(Number(nominal) || 0));
+  const price = Math.max(0, Math.round(Number(hargaPerKg) || 0));
+  if (amount <= 0 || price <= 0) return 0;
+  return Math.round((amount / price) * 1000);
+}
+
+export function getEffectiveItemPrice(item, user) {
+  if (!item) return 0;
+  if (user) {
+    if (
+      item.id_item === 'ITM-AYAM' &&
+      user.custom_price_per_kg !== null &&
+      user.custom_price_per_kg !== undefined
+    ) {
+      return Number(user.custom_price_per_kg);
+    }
+    if (
+      (item.satuan || 'kg') === 'pcs' &&
+      user.custom_price_per_pcs !== null &&
+      user.custom_price_per_pcs !== undefined
+    ) {
+      return Number(user.custom_price_per_pcs);
+    }
+  }
+  return Number(item.harga_per_kg || 0);
+}
+
 export function formatRupiah(amount) {
   const safe = Math.round(Number(amount) || 0);
   const absFormatted = Math.abs(safe).toLocaleString('id-ID');
@@ -65,18 +117,44 @@ export function formatKg(kg) {
   const grams = kgToGrams(kg);
   if (grams === 0) return '0';
   const value = grams / 1000;
-  // Tampilkan hingga 3 desimal tanpa nol berlebih di belakang (misal 0.5, 1.25, 2)
   return Number(value.toFixed(3)).toString();
 }
 
-export function generateNextMerchantId(users) {
+export function formatGram(grams) {
+  const safe = Math.max(0, Math.round(Number(grams) || 0));
+  return `${safe.toLocaleString('id-ID')} g`;
+}
+
+export function formatItemQuantityLabel(item) {
+  const unit = item.satuan || 'kg';
+  if (unit === 'pcs') {
+    return `${item.qty_pcs || 0} pcs`;
+  }
+  const grams =
+    Number(item.berat_gram) > 0 ? Math.round(item.berat_gram) : kgToGrams(item.berat_kg);
+  if (item.input_mode === 'seadanya' && grams > 0) {
+    return `${formatGram(grams)} (${formatKg(gramsToKg(grams))} kg)`;
+  }
+  if (item.input_mode === 'nominal' && grams > 0) {
+    return `≈ ${formatGram(grams)} / ${formatKg(gramsToKg(grams))} kg`;
+  }
+  return `${formatKg(item.berat_kg)} kg`;
+}
+
+export function generateNextUserId(users, role = 'pedagang') {
+  const prefix = role === 'sayuran' ? 'SYR' : 'PDG';
+  const pattern = new RegExp(`^${prefix}-(\\d+)$`, 'i');
   const maxNum = users.reduce((max, u) => {
-    const match = /^PDG-(\d+)$/i.exec(u.id_user || '');
+    const match = pattern.exec(u.id_user || '');
     if (!match) return max;
     const parsed = parseInt(match[1], 10);
     return parsed > max ? parsed : max;
   }, 0);
-  return `PDG-${String(maxNum + 1).padStart(3, '0')}`;
+  return `${prefix}-${String(maxNum + 1).padStart(3, '0')}`;
+}
+
+export function generateNextMerchantId(users) {
+  return generateNextUserId(users, 'pedagang');
 }
 
 export function generateTransactionId(existingTransactions = []) {
@@ -127,9 +205,32 @@ export function formatJam(isoString) {
   }).format(date);
 }
 
+export function isQrisPayment(metode) {
+  return metode === 'QRIS' || metode === 'TRANSFER/QRIS';
+}
+
 export function buildWhatsAppReceiptText(tx, merchantName) {
   const tanggal = formatTanggalHariIni(new Date(tx.timestamp));
   const jam = formatJam(tx.timestamp);
+
+  if (tx.item_type === 'sayuran') {
+    const lines = [
+      `*STRUK PEMBAYARAN QRIS — TOKO SAYURAN*`,
+      `Lapak: ${merchantName || tx.nama_pedagang} (${tx.id_user})`,
+      `No: ${tx.id_transaksi}`,
+      `Waktu: ${tanggal}, ${jam} WIB`,
+      `--------------------------------`,
+      `*TOTAL BAYAR : ${formatRupiah(tx.total_bayar)}*`,
+      `Metode Bayar: QRIS (LUNAS)`,
+    ];
+    if (tx.catatan) {
+      lines.push(`Catatan: ${tx.catatan}`);
+    }
+    lines.push(`--------------------------------`);
+    lines.push(`Terima kasih atas belanja Anda!`);
+    return lines.join('\n');
+  }
+
   const lines = [
     `*STRUK PENJUALAN AYAM SEGAR*`,
     `Lapak: ${merchantName || tx.nama_pedagang} (${tx.id_user})`,
@@ -138,14 +239,36 @@ export function buildWhatsAppReceiptText(tx, merchantName) {
     `--------------------------------`,
   ];
 
-  tx.items.forEach((item) => {
-    lines.push(
-      `• ${item.nama_item}\n  ${formatKg(item.berat_kg)} kg × ${formatRupiah(item.harga_per_kg)} = ${formatRupiah(item.subtotal)}`
-    );
+  (tx.items || []).forEach((item) => {
+    const unit = item.satuan || 'kg';
+    if (unit === 'pcs') {
+      lines.push(
+        `• ${item.nama_item}\n  ${item.qty_pcs} pcs × ${formatRupiah(item.harga_per_kg)}/pcs = ${formatRupiah(item.subtotal)}`
+      );
+    } else if (item.input_mode === 'nominal') {
+      const grams = item.berat_gram || kgToGrams(item.berat_kg);
+      lines.push(
+        `• ${item.nama_item} (Nominal)\n  ≈ ${formatGram(grams)} (${formatKg(item.berat_kg)} kg) @ ${formatRupiah(item.harga_per_kg)}/kg = ${formatRupiah(item.subtotal)}`
+      );
+    } else if (item.input_mode === 'seadanya') {
+      const grams = item.berat_gram || kgToGrams(item.berat_kg);
+      lines.push(
+        `• ${item.nama_item} (Seadanya)\n  ${formatGram(grams)} (${formatKg(item.berat_kg)} kg) × ${formatRupiah(item.harga_per_kg)}/kg = ${formatRupiah(item.subtotal)}`
+      );
+    } else {
+      lines.push(
+        `• ${item.nama_item}\n  ${formatKg(item.berat_kg)} kg × ${formatRupiah(item.harga_per_kg)}/kg = ${formatRupiah(item.subtotal)}`
+      );
+    }
   });
 
   lines.push(`--------------------------------`);
-  lines.push(`Total Berat : ${formatKg(tx.total_berat_kg)} kg`);
+  if (Number(tx.total_berat_kg) > 0) {
+    lines.push(`Total Berat : ${formatKg(tx.total_berat_kg)} kg`);
+  }
+  if (Number(tx.total_pcs) > 0) {
+    lines.push(`Total Pcs   : ${tx.total_pcs} pcs`);
+  }
   lines.push(`*TOTAL BAYAR : ${formatRupiah(tx.total_bayar)}*`);
   lines.push(`Metode Bayar: ${tx.metode_bayar}`);
 
@@ -171,6 +294,8 @@ export const INITIAL_USERS = [
     role: 'admin',
     pin: '123456',
     status: 'aktif',
+    custom_price_per_kg: null,
+    custom_price_per_pcs: null,
     created_at: '2026-01-01T05:00:00.000Z',
   },
   {
@@ -179,6 +304,8 @@ export const INITIAL_USERS = [
     role: 'pedagang',
     pin: '1234',
     status: 'aktif',
+    custom_price_per_kg: null,
+    custom_price_per_pcs: null,
     created_at: '2026-01-05T05:00:00.000Z',
   },
   {
@@ -187,6 +314,8 @@ export const INITIAL_USERS = [
     role: 'pedagang',
     pin: '1234',
     status: 'aktif',
+    custom_price_per_kg: null,
+    custom_price_per_pcs: null,
     created_at: '2026-01-08T05:00:00.000Z',
   },
   {
@@ -195,7 +324,19 @@ export const INITIAL_USERS = [
     role: 'pedagang',
     pin: '1234',
     status: 'aktif',
+    custom_price_per_kg: null,
+    custom_price_per_pcs: null,
     created_at: '2026-01-12T05:00:00.000Z',
+  },
+  {
+    id_user: 'SYR-001',
+    nama: 'Toko Sayuran',
+    role: 'sayuran',
+    pin: '123456',
+    status: 'aktif',
+    custom_price_per_kg: null,
+    custom_price_per_pcs: null,
+    created_at: '2026-01-15T05:00:00.000Z',
   },
 ];
 
@@ -204,6 +345,7 @@ export const INITIAL_CHICKEN_ITEMS = [
     id_item: 'ITM-AYAM',
     nama_item: 'Ayam',
     kategori: 'Utuh',
+    satuan: 'kg',
     harga_per_kg: 34000,
     updated_at: new Date().toISOString(),
   },
@@ -211,6 +353,7 @@ export const INITIAL_CHICKEN_ITEMS = [
     id_item: 'ITM-CEKER',
     nama_item: 'Ceker',
     kategori: 'Potongan',
+    satuan: 'kg',
     harga_per_kg: 26000,
     updated_at: new Date().toISOString(),
   },
@@ -218,6 +361,7 @@ export const INITIAL_CHICKEN_ITEMS = [
     id_item: 'ITM-KERONGKONGAN',
     nama_item: 'Kerongkongan',
     kategori: 'Potongan',
+    satuan: 'kg',
     harga_per_kg: 20000,
     updated_at: new Date().toISOString(),
   },
@@ -225,13 +369,15 @@ export const INITIAL_CHICKEN_ITEMS = [
     id_item: 'ITM-ATI-AMPELA',
     nama_item: 'Ati Ampela',
     kategori: 'Jeroan',
-    harga_per_kg: 30000,
+    satuan: 'pcs',
+    harga_per_kg: 2500,
     updated_at: new Date().toISOString(),
   },
   {
     id_item: 'ITM-KEPALA',
     nama_item: 'Kepala',
     kategori: 'Potongan',
+    satuan: 'kg',
     harga_per_kg: 22000,
     updated_at: new Date().toISOString(),
   },
@@ -239,6 +385,7 @@ export const INITIAL_CHICKEN_ITEMS = [
     id_item: 'ITM-PAHA-UTUH',
     nama_item: 'Paha Utuh',
     kategori: 'Potongan',
+    satuan: 'kg',
     harga_per_kg: 38000,
     updated_at: new Date().toISOString(),
   },
@@ -246,6 +393,7 @@ export const INITIAL_CHICKEN_ITEMS = [
     id_item: 'ITM-FILLET',
     nama_item: 'Fillet',
     kategori: 'Fillet',
+    satuan: 'kg',
     harga_per_kg: 48000,
     updated_at: new Date().toISOString(),
   },
@@ -262,7 +410,6 @@ function todayAt(hours, minutes) {
     0,
     0
   );
-  // Pastikan timestamp contoh tidak di masa depan jika jam sekarang lebih pagi
   if (d.getTime() > now.getTime()) {
     return new Date(now.getTime() - (12 - Math.min(hours, 11)) * 15 * 60 * 1000).toISOString();
   }
@@ -281,136 +428,87 @@ export function createInitialTransactions() {
       id_transaksi: `TRX-${dateTag}-001`,
       id_user: 'PDG-001',
       nama_pedagang: 'Musa',
+      user_role: 'pedagang',
+      item_type: 'ayam',
       timestamp: todayAt(6, 15),
       metode_bayar: 'TUNAI',
       nama_pembeli: '',
       status_lunas: true,
+      catatan: '',
       items: [
         {
           id_item: 'ITM-AYAM',
           nama_item: 'Ayam',
+          satuan: 'kg',
           harga_per_kg: 34000,
           berat_kg: 2.5,
+          berat_gram: 2500,
+          qty_pcs: 0,
+          input_mode: 'berat',
+          nominal_asli: null,
           subtotal: calcSubtotal(2.5, 34000),
-        },
-        {
-          id_item: 'ITM-CEKER',
-          nama_item: 'Ceker',
-          harga_per_kg: 26000,
-          berat_kg: 1,
-          subtotal: calcSubtotal(1, 26000),
-        },
-      ],
-      total_berat_kg: 3.5,
-      total_bayar: calcSubtotal(2.5, 34000) + calcSubtotal(1, 26000),
-    },
-    {
-      id_transaksi: `TRX-${dateTag}-002`,
-      id_user: 'PDG-001',
-      nama_pedagang: 'Musa',
-      timestamp: todayAt(7, 30),
-      metode_bayar: 'TRANSFER/QRIS',
-      nama_pembeli: '',
-      status_lunas: true,
-      items: [
-        {
-          id_item: 'ITM-FILLET',
-          nama_item: 'Fillet',
-          harga_per_kg: 48000,
-          berat_kg: 1.5,
-          subtotal: calcSubtotal(1.5, 48000),
-        },
-        {
-          id_item: 'ITM-KERONGKONGAN',
-          nama_item: 'Kerongkongan',
-          harga_per_kg: 20000,
-          berat_kg: 2,
-          subtotal: calcSubtotal(2, 20000),
-        },
-      ],
-      total_berat_kg: 3.5,
-      total_bayar: calcSubtotal(1.5, 48000) + calcSubtotal(2, 20000),
-    },
-    {
-      id_transaksi: `TRX-${dateTag}-003`,
-      id_user: 'PDG-002',
-      nama_pedagang: 'Hucen',
-      timestamp: todayAt(6, 50),
-      metode_bayar: 'TUNAI',
-      nama_pembeli: '',
-      status_lunas: true,
-      items: [
-        {
-          id_item: 'ITM-PAHA-UTUH',
-          nama_item: 'Paha Utuh',
-          harga_per_kg: 38000,
-          berat_kg: 3.2,
-          subtotal: calcSubtotal(3.2, 38000),
         },
         {
           id_item: 'ITM-ATI-AMPELA',
           nama_item: 'Ati Ampela',
-          harga_per_kg: 30000,
-          berat_kg: 1.5,
-          subtotal: calcSubtotal(1.5, 30000),
+          satuan: 'pcs',
+          harga_per_kg: 2500,
+          berat_kg: 0,
+          berat_gram: 0,
+          qty_pcs: 4,
+          input_mode: 'pcs',
+          nominal_asli: null,
+          subtotal: 4 * 2500,
         },
       ],
-      total_berat_kg: 4.7,
-      total_bayar: calcSubtotal(3.2, 38000) + calcSubtotal(1.5, 30000),
+      total_berat_kg: 2.5,
+      total_pcs: 4,
+      total_bayar: calcSubtotal(2.5, 34000) + 10000,
     },
     {
-      id_transaksi: `TRX-${dateTag}-004`,
+      id_transaksi: `TRX-${dateTag}-002`,
       id_user: 'PDG-002',
       nama_pedagang: 'Hucen',
-      timestamp: todayAt(8, 45),
-      metode_bayar: 'BON/HUTANG',
-      nama_pembeli: 'Warung Bu Tini',
-      status_lunas: false,
+      user_role: 'pedagang',
+      item_type: 'ayam',
+      timestamp: todayAt(7, 30),
+      metode_bayar: 'QRIS',
+      nama_pembeli: '',
+      status_lunas: true,
+      catatan: '',
       items: [
         {
           id_item: 'ITM-AYAM',
           nama_item: 'Ayam',
+          satuan: 'kg',
           harga_per_kg: 34000,
-          berat_kg: 5,
-          subtotal: calcSubtotal(5, 34000),
-        },
-        {
-          id_item: 'ITM-KEPALA',
-          nama_item: 'Kepala',
-          harga_per_kg: 22000,
-          berat_kg: 1.5,
-          subtotal: calcSubtotal(1.5, 22000),
+          berat_kg: 0.588,
+          berat_gram: 588,
+          qty_pcs: 0,
+          input_mode: 'nominal',
+          nominal_asli: 20000,
+          subtotal: 20000,
         },
       ],
-      total_berat_kg: 6.5,
-      total_bayar: calcSubtotal(5, 34000) + calcSubtotal(1.5, 22000),
+      total_berat_kg: 0.588,
+      total_pcs: 0,
+      total_bayar: 20000,
     },
     {
-      id_transaksi: `TRX-${dateTag}-005`,
-      id_user: 'PDG-003',
-      nama_pedagang: 'Aldi',
-      timestamp: todayAt(9, 10),
-      metode_bayar: 'BON/HUTANG',
-      nama_pembeli: 'Mie Ayam Mas Agus',
-      status_lunas: false,
-      items: [
-        {
-          id_item: 'ITM-FILLET',
-          nama_item: 'Fillet',
-          harga_per_kg: 48000,
-          berat_kg: 2.5,
-          subtotal: calcSubtotal(2.5, 48000),
-        },
-        {
-          id_item: 'ITM-CEKER',
-          nama_item: 'Ceker',
-          harga_per_kg: 26000,
-          berat_kg: 2,
-          subtotal: calcSubtotal(2, 26000),
-        },
-      ],
-      total_berat_kg: 4.5,
-      total_bayar: calcSubtotal(2.5, 48000) + calcSubtotal(2, 26000),
+      id_transaksi: `TRX-${dateTag}-003`,
+      id_user: 'SYR-001',
+      nama_pedagang: 'Toko Sayuran',
+      user_role: 'sayuran',
+      item_type: 'sayuran',
+      timestamp: todayAt(8, 10),
+      metode_bayar: 'QRIS',
+      nama_pembeli: '',
+      status_lunas: true,
+      catatan: 'Sayur sop + cabai',
+      items: [],
+      total_berat_kg: 0,
+      total_pcs: 0,
+      total_bayar: 25000,
     },
   ];
 }

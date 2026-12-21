@@ -109,10 +109,23 @@ export const api = {
     return request('/admin/users');
   },
 
-  createMerchant({ nama, pin }) {
+  createMerchant({ nama, pin, role = 'pedagang', custom_price_per_kg = null, custom_price_per_pcs = null }) {
     return request('/admin/users', {
       method: 'POST',
-      body: JSON.stringify({ nama, pin }),
+      body: JSON.stringify({
+        nama,
+        pin,
+        role,
+        custom_price_per_kg,
+        custom_price_per_pcs,
+      }),
+    });
+  },
+
+  updateUser(idUser, payload) {
+    return request(`/admin/users/${encodeURIComponent(idUser)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
     });
   },
 
