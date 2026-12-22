@@ -167,7 +167,7 @@ export default function QrisModal({
             <div className="bg-white p-4 rounded-xl shadow-lg w-full max-w-[270px] aspect-square flex items-center justify-center">
               {!imgError ? (
                 <img
-                  src="/images/qris-sample.png"
+                  src="/images/qris-sample.jpeg"
                   alt="Kode QRIS Pembayaran"
                   onError={() => setImgError(true)}
                   className="w-full h-full object-contain"
@@ -179,7 +179,7 @@ export default function QrisModal({
                     Gambar QRIS belum tersedia
                   </p>
                   <p className="text-[11px] mt-1 text-zinc-500">
-                    Letakkan file di <code>public/images/qris-sample.png</code>
+                    Letakkan file di <code>public/images/qris-sample.jpeg</code>
                   </p>
                 </div>
               )}

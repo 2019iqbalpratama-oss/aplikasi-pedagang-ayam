@@ -1,8 +1,9 @@
 import { useState } from 'react';
 
 const LOGO_SOURCES = [
-  '/images/logo-h-komeng.png',
+  '/images/logo-h-komeng.jpeg',
   '/images/logo-h-komeng.jpg',
+  '/images/logo-h-komeng.png',
 ];
 
 export default function BrandLogo({
