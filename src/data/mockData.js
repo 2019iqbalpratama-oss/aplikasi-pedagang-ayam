@@ -209,13 +209,292 @@ export function isQrisPayment(metode) {
   return metode === 'QRIS' || metode === 'TRANSFER/QRIS';
 }
 
+export function isVoidTransaction(tx) {
+  return Boolean(tx && (tx.status === 'VOID' || tx.voided_at));
+}
+
+export function getCurrentMonthValue(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
+export function formatMonthLabel(monthStr) {
+  if (!monthStr || !/^\d{4}-\d{2}$/.test(monthStr)) return monthStr || '-';
+  const [year, month] = monthStr.split('-').map(Number);
+  return new Intl.DateTimeFormat('id-ID', {
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date(year, month - 1, 1));
+}
+
+export function formatDateShort(isoDate) {
+  if (!isoDate) return '-';
+  const parts = String(isoDate).split('-').map(Number);
+  if (parts.length === 3 && parts.every(Number.isFinite)) {
+    return new Intl.DateTimeFormat('id-ID', {
+      weekday: 'short',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    }).format(new Date(parts[0], parts[1] - 1, parts[2]));
+  }
+  const d = new Date(isoDate);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  return formatTanggalHariIni(d);
+}
+
+export function buildMonthlyReportFromLocal(
+  transactions = [],
+  { month = getCurrentMonthValue(), category = 'semua', userId = 'ALL' } = {}
+) {
+  let totalOmzet = 0;
+  let omzetAyam = 0;
+  let omzetSayuran = 0;
+  let totalTransaksi = 0;
+  let transaksiAyam = 0;
+  let transaksiSayuran = 0;
+  let totalGrams = 0;
+  let totalPcs = 0;
+  let totalLunas = 0;
+  let sisaBon = 0;
+  let totalBon = 0;
+  let totalTunai = 0;
+  let totalQris = 0;
+  let voidCount = 0;
+
+  const perUserMap = new Map();
+  const dailyMap = new Map();
+
+  transactions.forEach((tx) => {
+    const dt = new Date(tx.timestamp);
+    if (Number.isNaN(dt.getTime())) return;
+    const txMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+    if (txMonth !== month) return;
+
+    const isSayuran = tx.item_type === 'sayuran' || tx.user_role === 'sayuran';
+    if (category === 'ayam' && isSayuran) return;
+    if (category === 'sayuran' && !isSayuran) return;
+    if (userId && userId !== 'ALL' && tx.id_user !== userId) return;
+
+    if (isVoidTransaction(tx)) {
+      voidCount += 1;
+      return;
+    }
+
+    const amount = Number(tx.total_bayar || 0);
+    const grams = isSayuran ? 0 : kgToGrams(tx.total_berat_kg || 0);
+    const pcs = isSayuran ? 0 : Number(tx.total_pcs || 0);
+    const isLunas = Boolean(tx.status_lunas);
+    const isBon = tx.metode_bayar === 'BON/HUTANG';
+    const isUnpaidBon = isBon && !isLunas;
+    const isQris = isQrisPayment(tx.metode_bayar);
+    const dayKey = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(
+      dt.getDate()
+    ).padStart(2, '0')}`;
+
+    totalOmzet += amount;
+    totalTransaksi += 1;
+    totalGrams += grams;
+    totalPcs += pcs;
+
+    if (isSayuran) {
+      omzetSayuran += amount;
+      transaksiSayuran += 1;
+    } else {
+      omzetAyam += amount;
+      transaksiAyam += 1;
+    }
+
+    if (isLunas) totalLunas += amount;
+    if (isUnpaidBon) sisaBon += amount;
+    if (isBon) totalBon += amount;
+    if (tx.metode_bayar === 'TUNAI') totalTunai += amount;
+    if (isQris) totalQris += amount;
+
+    const userAgg = perUserMap.get(tx.id_user) || {
+      id_user: tx.id_user,
+      nama: tx.nama_pedagang || tx.id_user,
+      role: isSayuran ? 'sayuran' : 'pedagang',
+      jumlah_transaksi: 0,
+      _grams: 0,
+      total_pcs: 0,
+      total_lunas: 0,
+      sisa_bon: 0,
+      total_omzet: 0,
+    };
+    userAgg.jumlah_transaksi += 1;
+    userAgg._grams += grams;
+    userAgg.total_pcs += pcs;
+    if (isLunas) userAgg.total_lunas += amount;
+    if (isUnpaidBon) userAgg.sisa_bon += amount;
+    userAgg.total_omzet += amount;
+    perUserMap.set(tx.id_user, userAgg);
+
+    const dayAgg = dailyMap.get(dayKey) || {
+      tanggal: dayKey,
+      jumlah_transaksi: 0,
+      omzet_ayam: 0,
+      omzet_sayuran: 0,
+      _grams: 0,
+      total_pcs: 0,
+      total_lunas: 0,
+      sisa_bon: 0,
+      total_omzet: 0,
+    };
+    dayAgg.jumlah_transaksi += 1;
+    if (isSayuran) dayAgg.omzet_sayuran += amount;
+    else dayAgg.omzet_ayam += amount;
+    dayAgg._grams += grams;
+    dayAgg.total_pcs += pcs;
+    if (isLunas) dayAgg.total_lunas += amount;
+    if (isUnpaidBon) dayAgg.sisa_bon += amount;
+    dayAgg.total_omzet += amount;
+    dailyMap.set(dayKey, dayAgg);
+  });
+
+  return {
+    month,
+    category,
+    userId: userId === 'ALL' ? null : userId,
+    summary: {
+      total_omzet: totalOmzet,
+      omzet_ayam: omzetAyam,
+      omzet_sayuran: omzetSayuran,
+      total_transaksi: totalTransaksi,
+      transaksi_ayam: transaksiAyam,
+      transaksi_sayuran: transaksiSayuran,
+      total_berat_kg: gramsToKg(totalGrams),
+      total_pcs: totalPcs,
+      total_lunas: totalLunas,
+      sisa_bon: sisaBon,
+      total_bon: totalBon,
+      total_tunai: totalTunai,
+      total_qris: totalQris,
+      void_count: voidCount,
+    },
+    per_user: Array.from(perUserMap.values())
+      .map(({ _grams, ...rest }) => ({
+        ...rest,
+        total_berat_kg: gramsToKg(_grams),
+      }))
+      .sort((a, b) => b.total_omzet - a.total_omzet),
+    daily: Array.from(dailyMap.values())
+      .map(({ _grams, ...rest }) => ({
+        ...rest,
+        total_berat_kg: gramsToKg(_grams),
+      }))
+      .sort((a, b) => a.tanggal.localeCompare(b.tanggal)),
+  };
+}
+
+function escapeCsvCell(value) {
+  const str = String(value ?? '');
+  if (/[",\n\r;]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function exportMonthlyReportCsv(report) {
+  if (!report) return;
+  const { month, category, summary, per_user = [], daily = [] } = report;
+  const rows = [];
+
+  rows.push(['LAPORAN REKAP BULANAN — KEUANGAN H.KOMENG']);
+  rows.push(['Bulan', formatMonthLabel(month), 'Kode Bulan', month]);
+  rows.push(['Kategori', String(category || 'semua').toUpperCase()]);
+  rows.push([]);
+
+  rows.push(['RINGKASAN BULANAN (TIDAK TERMASUK TRANSAKSI VOID)']);
+  rows.push(['Metrik', 'Nilai']);
+  rows.push(['Total Omzet Gabungan (Rp)', summary.total_omzet || 0]);
+  rows.push(['Omzet Pedagang Ayam (Rp)', summary.omzet_ayam || 0]);
+  rows.push(['Omzet Toko Sayuran QRIS (Rp)', summary.omzet_sayuran || 0]);
+  rows.push(['Total Transaksi Aktif', summary.total_transaksi || 0]);
+  rows.push(['Total Berat Ayam (kg)', formatKg(summary.total_berat_kg || 0)]);
+  rows.push(['Total Qty Ati Ampela (pcs)', summary.total_pcs || 0]);
+  rows.push(['Total Lunas (Rp)', summary.total_lunas || 0]);
+  rows.push(['Sisa Bon Belum Lunas (Rp)', summary.sisa_bon || 0]);
+  rows.push(['Total Tunai (Rp)', summary.total_tunai || 0]);
+  rows.push(['Total QRIS (Rp)', summary.total_qris || 0]);
+  rows.push(['Jumlah Transaksi VOID (Dikecualikan)', summary.void_count || 0]);
+  rows.push([]);
+
+  rows.push(['REKAP PER PEDAGANG / USER']);
+  rows.push([
+    'ID User',
+    'Nama',
+    'Tipe',
+    'Jumlah Transaksi',
+    'Total Berat (kg)',
+    'Total Pcs',
+    'Total Lunas (Rp)',
+    'Sisa Bon (Rp)',
+    'Total Omzet (Rp)',
+  ]);
+  per_user.forEach((u) => {
+    rows.push([
+      u.id_user,
+      u.nama,
+      u.role === 'sayuran' ? 'Toko Sayuran' : 'Pedagang Ayam',
+      u.jumlah_transaksi,
+      formatKg(u.total_berat_kg || 0),
+      u.total_pcs || 0,
+      u.total_lunas || 0,
+      u.sisa_bon || 0,
+      u.total_omzet || 0,
+    ]);
+  });
+  rows.push([]);
+
+  rows.push(['REKAP HARIAN']);
+  rows.push([
+    'Tanggal',
+    'Jumlah Transaksi',
+    'Omzet Ayam (Rp)',
+    'Omzet Sayuran QRIS (Rp)',
+    'Total Berat (kg)',
+    'Total Pcs',
+    'Total Lunas (Rp)',
+    'Sisa Bon (Rp)',
+    'Total Omzet Harian (Rp)',
+  ]);
+  daily.forEach((d) => {
+    rows.push([
+      d.tanggal,
+      d.jumlah_transaksi,
+      d.omzet_ayam || 0,
+      d.omzet_sayuran || 0,
+      formatKg(d.total_berat_kg || 0),
+      d.total_pcs || 0,
+      d.total_lunas || 0,
+      d.sisa_bon || 0,
+      d.total_omzet || 0,
+    ]);
+  });
+
+  // Prefix UTF-8 BOM agar Excel langsung membaca karakter & kolom dengan rapi
+  const csvContent =
+    '\uFEFF' + rows.map((r) => r.map(escapeCsvCell).join(',')).join('\r\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `rekap-bulanan-keuangan-h-komeng-${month}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
 export function buildWhatsAppReceiptText(tx, merchantName) {
   const tanggal = formatTanggalHariIni(new Date(tx.timestamp));
   const jam = formatJam(tx.timestamp);
 
   if (tx.item_type === 'sayuran') {
     const lines = [
-      `*STRUK PEMBAYARAN QRIS — TOKO SAYURAN*`,
+      `*KEUANGAN H.KOMENG — STRUK QRIS SAYURAN*`,
       `Lapak: ${merchantName || tx.nama_pedagang} (${tx.id_user})`,
       `No: ${tx.id_transaksi}`,
       `Waktu: ${tanggal}, ${jam} WIB`,
@@ -232,7 +511,7 @@ export function buildWhatsAppReceiptText(tx, merchantName) {
   }
 
   const lines = [
-    `*STRUK PENJUALAN AYAM SEGAR*`,
+    `*KEUANGAN H.KOMENG — STRUK PENJUALAN*`,
     `Lapak: ${merchantName || tx.nama_pedagang} (${tx.id_user})`,
     `No: ${tx.id_transaksi}`,
     `Waktu: ${tanggal}, ${jam} WIB`,

@@ -124,6 +124,18 @@ function getEffectiveItemPrice(masterItem, user) {
   return Number(masterItem.harga_per_kg);
 }
 
+function getJakartaMonthTag() {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(new Date());
+
+  const year = parts.find((p) => p.type === 'year')?.value || '2026';
+  const month = parts.find((p) => p.type === 'month')?.value || '01';
+  return `${year}-${month}`;
+}
+
 function getJakartaDateTag() {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Jakarta',
@@ -195,6 +207,10 @@ function formatTransactionRows(headerRows, detailRows) {
     metode_bayar: tx.metode_bayar,
     nama_pembeli: tx.nama_pembeli || '',
     status_lunas: Boolean(tx.status_lunas),
+    status: tx.status || 'ACTIVE',
+    void_reason: tx.void_reason || null,
+    voided_at: tx.voided_at instanceof Date ? tx.voided_at.toISOString() : tx.voided_at || null,
+    voided_by: tx.voided_by || null,
     total_berat_kg: Number(tx.total_berat_kg || 0),
     total_pcs: Number(tx.total_pcs || 0),
     total_bayar: Number(tx.total_bayar),
@@ -397,6 +413,7 @@ app.get('/api/transactions/today', async (req, res) => {
     const headerRes = await pool.query(
       `SELECT t.id_transaksi, t.id_user, u.nama AS nama_pedagang, u.role AS user_role,
               t.item_type, t.metode_bayar, t.nama_pembeli, t.status_lunas,
+              COALESCE(t.status, 'ACTIVE') AS status, t.void_reason, t.voided_at, t.voided_by,
               t.total_berat_kg, t.total_pcs, t.total_bayar, t.catatan, t.created_at
        FROM transactions t
        JOIN users u ON u.id_user = t.id_user
@@ -513,6 +530,10 @@ app.post('/api/transactions', async (req, res) => {
         metode_bayar: 'QRIS',
         nama_pembeli: '',
         status_lunas: true,
+        status: 'ACTIVE',
+        void_reason: null,
+        voided_at: null,
+        voided_by: null,
         total_berat_kg: 0,
         total_pcs: 0,
         total_bayar: totalBayar,
@@ -699,6 +720,10 @@ app.post('/api/transactions', async (req, res) => {
       metode_bayar: metodeBayar,
       nama_pembeli: metodeBayar === 'BON/HUTANG' ? namaPembeli : '',
       status_lunas: statusLunas,
+      status: 'ACTIVE',
+      void_reason: null,
+      voided_at: null,
+      voided_by: null,
       total_berat_kg: totalBeratKg,
       total_pcs: totalPcs,
       total_bayar: totalBayar,
@@ -720,19 +745,259 @@ app.patch('/api/transactions/:id/settle', async (req, res) => {
     const result = await pool.query(
       `UPDATE transactions
        SET status_lunas = TRUE
-       WHERE id_transaksi = $1
+       WHERE id_transaksi = $1 AND COALESCE(status, 'ACTIVE') <> 'VOID'
        RETURNING id_transaksi, status_lunas`,
       [idTransaksi]
     );
 
     if (result.rowCount === 0) {
-      return res.status(404).json({ message: 'Transaksi tidak ditemukan.' });
+      return res.status(404).json({ message: 'Transaksi tidak ditemukan atau sudah dibatalkan (VOID).' });
     }
 
     res.json(result.rows[0]);
   } catch (err) {
     console.error('PATCH /api/transactions/:id/settle error:', err);
     res.status(500).json({ message: 'Gagal melunasi transaksi BON.' });
+  }
+});
+
+// ============================================================================
+// Void / Batalkan Transaksi (Khusus Super Admin — Jejak Audit Tanpa Hapus Data)
+// ============================================================================
+app.patch('/api/admin/transactions/:id/void', async (req, res) => {
+  const idTransaksi = String(req.params.id || '').trim();
+  const reason = String(req.body?.reason || '').trim();
+  const voidedBy = String(req.body?.voided_by || 'ADM-001').trim().toUpperCase();
+
+  if (reason.length < 3) {
+    return res.status(400).json({ message: 'Alasan pembatalan wajib diisi minimal 3 karakter.' });
+  }
+
+  try {
+    // Pastikan aktor memiliki peran admin
+    const adminRes = await pool.query(
+      'SELECT id_user, role FROM users WHERE UPPER(id_user) = $1',
+      [voidedBy]
+    );
+    if (adminRes.rowCount === 0 || adminRes.rows[0].role !== 'admin') {
+      return res.status(403).json({ message: 'Hanya Super Admin yang dapat membatalkan transaksi.' });
+    }
+
+    const existingRes = await pool.query(
+      `SELECT id_transaksi, COALESCE(status, 'ACTIVE') AS status
+       FROM transactions
+       WHERE id_transaksi = $1`,
+      [idTransaksi]
+    );
+
+    if (existingRes.rowCount === 0) {
+      return res.status(404).json({ message: 'Transaksi tidak ditemukan.' });
+    }
+
+    if (existingRes.rows[0].status === 'VOID') {
+      return res.status(400).json({ message: 'Transaksi ini sudah dibatalkan (VOID) sebelumnya.' });
+    }
+
+    const updateRes = await pool.query(
+      `UPDATE transactions
+       SET status = 'VOID',
+           void_reason = $1,
+           voided_at = NOW(),
+           voided_by = $2
+       WHERE id_transaksi = $3
+       RETURNING id_transaksi, status, void_reason, voided_at, voided_by`,
+      [reason, adminRes.rows[0].id_user, idTransaksi]
+    );
+
+    const row = updateRes.rows[0];
+    res.json({
+      id_transaksi: row.id_transaksi,
+      status: row.status,
+      void_reason: row.void_reason,
+      voided_at: row.voided_at instanceof Date ? row.voided_at.toISOString() : row.voided_at,
+      voided_by: row.voided_by,
+    });
+  } catch (err) {
+    console.error('PATCH /api/admin/transactions/:id/void error:', err);
+    res.status(500).json({ message: 'Gagal membatalkan transaksi.' });
+  }
+});
+
+// ============================================================================
+// Rekap Bulanan (Super Admin — Kecualikan Transaksi VOID dari Semua Perhitungan)
+// ============================================================================
+app.get('/api/admin/reports/monthly', async (req, res) => {
+  const rawMonth = String(req.query.month || '').trim();
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth) ? rawMonth : getJakartaMonthTag();
+  const rawCategory = String(req.query.category || 'semua').trim().toLowerCase();
+  const category = ['semua', 'ayam', 'sayuran'].includes(rawCategory) ? rawCategory : 'semua';
+  const userId = req.query.userId ? String(req.query.userId).trim().toUpperCase() : null;
+
+  try {
+    const params = [month];
+    const filters = [
+      `TO_CHAR(t.created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') = $1`,
+    ];
+
+    if (category === 'ayam' || category === 'sayuran') {
+      params.push(category);
+      filters.push(`t.item_type = $${params.length}`);
+    }
+    if (userId && userId !== 'ALL') {
+      params.push(userId);
+      filters.push(`UPPER(t.id_user) = $${params.length}`);
+    }
+
+    const whereSql = filters.join(' AND ');
+
+    const txRes = await pool.query(
+      `SELECT t.id_transaksi, t.id_user, u.nama AS nama_pedagang, u.role AS user_role,
+              t.item_type, t.metode_bayar, t.status_lunas,
+              COALESCE(t.status, 'ACTIVE') AS status,
+              t.total_berat_kg, t.total_pcs, t.total_bayar,
+              TO_CHAR(t.created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') AS tanggal
+       FROM transactions t
+       JOIN users u ON u.id_user = t.id_user
+       WHERE ${whereSql}
+       ORDER BY t.created_at ASC`,
+      params
+    );
+
+    let totalOmzet = 0;
+    let omzetAyam = 0;
+    let omzetSayuran = 0;
+    let totalTransaksi = 0;
+    let transaksiAyam = 0;
+    let transaksiSayuran = 0;
+    let totalGrams = 0;
+    let totalPcs = 0;
+    let totalLunas = 0;
+    let sisaBon = 0;
+    let totalBon = 0;
+    let totalTunai = 0;
+    let totalQris = 0;
+    let voidCount = 0;
+
+    const perUserMap = new Map();
+    const dailyMap = new Map();
+
+    for (const row of txRes.rows) {
+      if (row.status === 'VOID') {
+        voidCount += 1;
+        continue;
+      }
+
+      const amount = Number(row.total_bayar || 0);
+      const isSayuran = row.item_type === 'sayuran' || row.user_role === 'sayuran';
+      const grams = isSayuran ? 0 : kgToGrams(row.total_berat_kg || 0);
+      const pcs = isSayuran ? 0 : Number(row.total_pcs || 0);
+      const isLunas = Boolean(row.status_lunas);
+      const isBon = row.metode_bayar === 'BON/HUTANG';
+      const isUnpaidBon = isBon && !isLunas;
+      const isQris = row.metode_bayar === 'QRIS' || row.metode_bayar === 'TRANSFER/QRIS';
+
+      totalOmzet += amount;
+      totalTransaksi += 1;
+      totalGrams += grams;
+      totalPcs += pcs;
+
+      if (isSayuran) {
+        omzetSayuran += amount;
+        transaksiSayuran += 1;
+      } else {
+        omzetAyam += amount;
+        transaksiAyam += 1;
+      }
+
+      if (isLunas) totalLunas += amount;
+      if (isUnpaidBon) sisaBon += amount;
+      if (isBon) totalBon += amount;
+      if (row.metode_bayar === 'TUNAI') totalTunai += amount;
+      if (isQris) totalQris += amount;
+
+      // Agregasi per user
+      const userAgg = perUserMap.get(row.id_user) || {
+        id_user: row.id_user,
+        nama: row.nama_pedagang,
+        role: row.user_role,
+        jumlah_transaksi: 0,
+        _grams: 0,
+        total_pcs: 0,
+        total_lunas: 0,
+        sisa_bon: 0,
+        total_omzet: 0,
+      };
+      userAgg.jumlah_transaksi += 1;
+      userAgg._grams += grams;
+      userAgg.total_pcs += pcs;
+      if (isLunas) userAgg.total_lunas += amount;
+      if (isUnpaidBon) userAgg.sisa_bon += amount;
+      userAgg.total_omzet += amount;
+      perUserMap.set(row.id_user, userAgg);
+
+      // Agregasi harian
+      const dayAgg = dailyMap.get(row.tanggal) || {
+        tanggal: row.tanggal,
+        jumlah_transaksi: 0,
+        omzet_ayam: 0,
+        omzet_sayuran: 0,
+        _grams: 0,
+        total_pcs: 0,
+        total_lunas: 0,
+        sisa_bon: 0,
+        total_omzet: 0,
+      };
+      dayAgg.jumlah_transaksi += 1;
+      if (isSayuran) dayAgg.omzet_sayuran += amount;
+      else dayAgg.omzet_ayam += amount;
+      dayAgg._grams += grams;
+      dayAgg.total_pcs += pcs;
+      if (isLunas) dayAgg.total_lunas += amount;
+      if (isUnpaidBon) dayAgg.sisa_bon += amount;
+      dayAgg.total_omzet += amount;
+      dailyMap.set(row.tanggal, dayAgg);
+    }
+
+    const per_user = Array.from(perUserMap.values())
+      .map(({ _grams, ...rest }) => ({
+        ...rest,
+        total_berat_kg: gramsToKg(_grams),
+      }))
+      .sort((a, b) => b.total_omzet - a.total_omzet);
+
+    const daily = Array.from(dailyMap.values())
+      .map(({ _grams, ...rest }) => ({
+        ...rest,
+        total_berat_kg: gramsToKg(_grams),
+      }))
+      .sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+
+    res.json({
+      month,
+      category,
+      userId,
+      summary: {
+        total_omzet: totalOmzet,
+        omzet_ayam: omzetAyam,
+        omzet_sayuran: omzetSayuran,
+        total_transaksi: totalTransaksi,
+        transaksi_ayam: transaksiAyam,
+        transaksi_sayuran: transaksiSayuran,
+        total_berat_kg: gramsToKg(totalGrams),
+        total_pcs: totalPcs,
+        total_lunas: totalLunas,
+        sisa_bon: sisaBon,
+        total_bon: totalBon,
+        total_tunai: totalTunai,
+        total_qris: totalQris,
+        void_count: voidCount,
+      },
+      per_user,
+      daily,
+    });
+  } catch (err) {
+    console.error('GET /api/admin/reports/monthly error:', err);
+    res.status(500).json({ message: 'Gagal memuat rekap bulanan.' });
   }
 });
 

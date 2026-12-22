@@ -4,6 +4,7 @@ import KasirMobile from './components/KasirMobile';
 import KasirSayuran from './components/KasirSayuran';
 import RiwayatPedagang from './components/RiwayatPedagang';
 import AdminDashboard from './components/AdminDashboard';
+import ConnectionBanner from './components/ConnectionBanner';
 import api from './services/api';
 import {
   INITIAL_CHICKEN_ITEMS,
@@ -13,6 +14,7 @@ import {
   generateNextUserId,
   generateTransactionId,
   isSameLocalDay,
+  isVoidTransaction,
 } from './data/mockData';
 
 function loadFromStorage(key, fallbackFactory) {
@@ -57,7 +59,6 @@ export default function App() {
   );
   const [merchantView, setMerchantView] = useState('kasir'); // 'kasir' | 'riwayat'
 
-  // Persistensi otomatis ke localStorage (cache & fallback offline)
   useEffect(() => {
     saveToStorage(STORAGE_KEYS.USERS, users);
   }, [users]);
@@ -116,7 +117,7 @@ export default function App() {
     syncFromApi(activeUser?.role);
   }, [activeUser?.role, syncFromApi]);
 
-  // Sinkronisasi antar tab browser (fallback lokal)
+  // Sinkronisasi antar tab browser
   useEffect(() => {
     const handleStorageSync = (e) => {
       if (e.key === STORAGE_KEYS.ITEMS && e.newValue) {
@@ -143,7 +144,6 @@ export default function App() {
     return () => window.removeEventListener('storage', handleStorageSync);
   }, []);
 
-  // Semua transaksi hari ini (terurut terbaru di atas)
   const todayTransactions = useMemo(() => {
     const now = new Date();
     return transactions
@@ -151,11 +151,15 @@ export default function App() {
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
   }, [transactions]);
 
-  // Transaksi hari ini khusus pedagang ayam / toko sayuran yang sedang login
   const activeUserTodayTxs = useMemo(() => {
     if (!activeUser || activeUser.role === 'admin') return [];
     return todayTransactions.filter((tx) => tx.id_user === activeUser.id_user);
   }, [todayTransactions, activeUser]);
+
+  const activeMerchantActiveCount = useMemo(
+    () => activeUserTodayTxs.filter((tx) => !isVoidTransaction(tx)).length,
+    [activeUserTodayTxs]
+  );
 
   const handleLogin = async (normalizedId, pin) => {
     try {
@@ -216,6 +220,12 @@ export default function App() {
   }) => {
     if (!activeUser) return null;
 
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error(
+        'Koneksi internet sedang terputus (Offline). Input Anda tetap aman, silakan simpan kembali setelah sinyal kembali.'
+      );
+    }
+
     try {
       const created = await api.createTransaction({
         id_user: activeUser.id_user,
@@ -229,10 +239,15 @@ export default function App() {
       setTransactions((prev) => [created, ...prev]);
       return created;
     } catch (err) {
-      if (!err.isNetworkError) {
-        throw err;
+      if (!err.isNetworkError || import.meta.env.PROD) {
+        throw new Error(
+          err.isNetworkError
+            ? 'Gagal terhubung ke server. Periksa sinyal internet Anda lalu tekan simpan lagi (input tidak dihapus).'
+            : err.message
+        );
       }
 
+      // Fallback lokal hanya untuk pengujian DEV tanpa backend lokal
       const newTx = {
         id_transaksi: generateTransactionId(transactions),
         id_user: activeUser.id_user,
@@ -243,6 +258,10 @@ export default function App() {
         metode_bayar,
         nama_pembeli: metode_bayar === 'BON/HUTANG' ? nama_pembeli : '',
         status_lunas: metode_bayar !== 'BON/HUTANG',
+        status: 'ACTIVE',
+        void_reason: null,
+        voided_at: null,
+        voided_by: null,
         items: soldItems,
         total_berat_kg: total_berat_kg || 0,
         total_pcs: total_pcs || 0,
@@ -258,6 +277,12 @@ export default function App() {
   const handleSaveSayuranTransaction = async ({ total_bayar, catatan = '' }) => {
     if (!activeUser) return null;
 
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error(
+        'Koneksi internet sedang terputus (Offline). Nominal yang diketik tetap aman, coba simpan kembali saat sinyal aktif.'
+      );
+    }
+
     try {
       const created = await api.createTransaction({
         id_user: activeUser.id_user,
@@ -270,8 +295,12 @@ export default function App() {
       setTransactions((prev) => [created, ...prev]);
       return created;
     } catch (err) {
-      if (!err.isNetworkError) {
-        throw err;
+      if (!err.isNetworkError || import.meta.env.PROD) {
+        throw new Error(
+          err.isNetworkError
+            ? 'Gagal terhubung ke server. Periksa sinyal internet Anda lalu coba lagi (input tidak dihapus).'
+            : err.message
+        );
       }
 
       const newTx = {
@@ -284,6 +313,10 @@ export default function App() {
         metode_bayar: 'QRIS',
         nama_pembeli: '',
         status_lunas: true,
+        status: 'ACTIVE',
+        void_reason: null,
+        voided_at: null,
+        voided_by: null,
         items: [],
         total_berat_kg: 0,
         total_pcs: 0,
@@ -309,6 +342,58 @@ export default function App() {
       )
     );
   };
+
+  const handleVoidTransaction = async (idTransaksi, reason) => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error('Tidak dapat membatalkan transaksi saat offline.');
+    }
+
+    try {
+      const result = await api.voidTransaction(
+        idTransaksi,
+        reason,
+        activeUser?.id_user || 'ADM-001'
+      );
+      setTransactions((prev) =>
+        prev.map((tx) =>
+          tx.id_transaksi === idTransaksi
+            ? {
+                ...tx,
+                status: 'VOID',
+                void_reason: result.void_reason || reason,
+                voided_at: result.voided_at || new Date().toISOString(),
+                voided_by: result.voided_by || activeUser?.id_user || 'ADM-001',
+              }
+            : tx
+        )
+      );
+      return result;
+    } catch (err) {
+      if (!err.isNetworkError || import.meta.env.PROD) {
+        throw err;
+      }
+
+      const nowIso = new Date().toISOString();
+      setTransactions((prev) =>
+        prev.map((tx) =>
+          tx.id_transaksi === idTransaksi
+            ? {
+                ...tx,
+                status: 'VOID',
+                void_reason: reason,
+                voided_at: nowIso,
+                voided_by: activeUser?.id_user || 'ADM-001',
+              }
+            : tx
+        )
+      );
+      return { id_transaksi: idTransaksi, status: 'VOID', void_reason: reason, voided_at: nowIso };
+    }
+  };
+
+  const handleFetchMonthlyReport = useCallback(async ({ month, category, userId }) => {
+    return api.fetchMonthlyReport({ month, category, userId });
+  }, []);
 
   const handleUpdatePrices = async (updatedPriceMap) => {
     try {
@@ -414,31 +499,28 @@ export default function App() {
     );
   };
 
-  // Belum login -> tampilkan LoginModal
+  let screen;
   if (!activeUser) {
-    return <LoginModal users={users} onLogin={handleLogin} />;
-  }
-
-  // Login sebagai Admin Super -> Dashboard Admin Super
-  if (activeUser.role === 'admin') {
-    return (
+    screen = <LoginModal users={users} onLogin={handleLogin} />;
+  } else if (activeUser.role === 'admin') {
+    screen = (
       <AdminDashboard
         activeUser={activeUser}
         users={users}
         items={items}
         todayTransactions={todayTransactions}
+        allTransactions={transactions}
         onUpdatePrices={handleUpdatePrices}
         onAddMerchant={handleAddMerchant}
         onUpdateUser={handleUpdateUser}
         onToggleUserStatus={handleToggleUserStatus}
+        onVoidTransaction={handleVoidTransaction}
+        onFetchMonthlyReport={handleFetchMonthlyReport}
         onLogout={handleLogout}
       />
     );
-  }
-
-  // Login sebagai Toko Sayuran (SYR-001) -> Layar Khusus Input QRIS (sembunyikan UI ayam)
-  if (activeUser.role === 'sayuran') {
-    return (
+  } else if (activeUser.role === 'sayuran') {
+    screen = (
       <KasirSayuran
         activeUser={activeUser}
         todayTransactions={activeUserTodayTxs}
@@ -446,11 +528,8 @@ export default function App() {
         onLogout={handleLogout}
       />
     );
-  }
-
-  // Login sebagai Pedagang Ayam -> Layar Riwayat atau Layar Kasir Mobile
-  if (merchantView === 'riwayat') {
-    return (
+  } else if (merchantView === 'riwayat') {
+    screen = (
       <RiwayatPedagang
         activeUser={activeUser}
         transactions={activeUserTodayTxs}
@@ -458,16 +537,23 @@ export default function App() {
         onSettleBon={handleSettleBon}
       />
     );
+  } else {
+    screen = (
+      <KasirMobile
+        activeUser={activeUser}
+        items={items}
+        todayTransactionCount={activeMerchantActiveCount}
+        onSaveTransaction={handleSaveTransaction}
+        onOpenHistory={() => setMerchantView('riwayat')}
+        onLogout={handleLogout}
+      />
+    );
   }
 
   return (
-    <KasirMobile
-      activeUser={activeUser}
-      items={items}
-      todayTransactionCount={activeUserTodayTxs.length}
-      onSaveTransaction={handleSaveTransaction}
-      onOpenHistory={() => setMerchantView('riwayat')}
-      onLogout={handleLogout}
-    />
+    <>
+      <ConnectionBanner />
+      {screen}
+    </>
   );
 }

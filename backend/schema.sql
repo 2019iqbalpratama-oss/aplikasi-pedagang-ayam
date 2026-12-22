@@ -1,5 +1,5 @@
 -- ============================================================================
--- SKEMA POSTGRESQL — SISTEM PERDAGANGAN PEDAGANG AYAM (V2)
+-- SKEMA POSTGRESQL — KEUANGAN H.KOMENG (V3)
 -- Kompatibel dengan Neon, Supabase, dan PostgreSQL lokal (idempotent)
 -- ============================================================================
 
@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS price_history (
     changed_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 5. Tabel Transaksi Penjualan (Header Struk — Ayam & Sayuran)
+-- 5. Tabel Transaksi Penjualan (Header Struk — Ayam & Sayuran + Jejak Audit Void)
 CREATE TABLE IF NOT EXISTS transactions (
     id_transaksi    VARCHAR(32) PRIMARY KEY,
     id_user         VARCHAR(16) NOT NULL REFERENCES users(id_user),
@@ -65,6 +65,10 @@ CREATE TABLE IF NOT EXISTS transactions (
     metode_bayar    payment_method NOT NULL,
     nama_pembeli    VARCHAR(100) DEFAULT '',
     status_lunas    BOOLEAN NOT NULL DEFAULT TRUE,
+    status          VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'VOID')),
+    void_reason     TEXT DEFAULT NULL,
+    voided_at       TIMESTAMPTZ DEFAULT NULL,
+    voided_by       VARCHAR(16) DEFAULT NULL REFERENCES users(id_user),
     total_berat_kg  NUMERIC(10, 3) DEFAULT 0 CHECK (total_berat_kg IS NULL OR total_berat_kg >= 0),
     total_pcs       INTEGER NOT NULL DEFAULT 0 CHECK (total_pcs >= 0),
     total_bayar     INTEGER NOT NULL CHECK (total_bayar >= 0),
@@ -91,11 +95,12 @@ CREATE TABLE IF NOT EXISTS transaction_items (
     subtotal        INTEGER NOT NULL CHECK (subtotal >= 0)
 );
 
--- Index untuk performa query dashboard harian & filter pedagang/sayuran
+-- Index untuk performa query dashboard harian, bulanan, & filter pedagang/sayuran/void
 CREATE INDEX IF NOT EXISTS idx_transactions_user_date ON transactions (id_user, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_transactions_created_at ON transactions (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_transactions_metode ON transactions (metode_bayar);
 CREATE INDEX IF NOT EXISTS idx_transactions_item_type ON transactions (item_type, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_transactions_status_date ON transactions (status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_tx_items_tx_id ON transaction_items (id_transaksi);
 CREATE INDEX IF NOT EXISTS idx_price_history_item ON price_history (id_item, changed_at DESC);
 

@@ -3,8 +3,9 @@
 @layer base {
   html,
   body {
-    background-color: #f6f8f7;
-    color: #0f172a;
+    background-color: #0b0b0d;
+    color: #f5f5f5;
+    color-scheme: dark;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
       'Helvetica Neue', Arial, sans-serif;
     -webkit-tap-highlight-color: transparent;
@@ -31,21 +32,51 @@
   padding-bottom: max(0.875rem, env(safe-area-inset-bottom));
 }
 
-/* Permukaan glossy / glassmorphism halus */
+/* Permukaan Glossy Dark Glass ala Netflix */
 .glass-card {
-  background: rgba(255, 255, 255, 0.88);
+  background: linear-gradient(
+    180deg,
+    rgba(39, 39, 42, 0.72) 0%,
+    rgba(24, 24, 27, 0.86) 100%
+  );
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(15, 23, 42, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 4px 20px rgba(15, 23, 42, 0.04);
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 10px 30px rgba(0, 0, 0, 0.45);
 }
 
 .glass-bar {
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(11, 11, 13, 0.86);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
-  border-color: rgba(15, 23, 42, 0.08);
-  box-shadow: 0 2px 16px rgba(15, 23, 42, 0.04);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+}
+
+.btn-netflix {
+  background: linear-gradient(180deg, #f2111d 0%, #e50914 55%, #c50711 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 0 20px rgba(229, 9, 20, 0.35);
+}
+
+.btn-netflix:hover:not(:disabled) {
+  background: linear-gradient(180deg, #e50914 0%, #b81d24 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 0 24px rgba(229, 9, 20, 0.48);
+}
+
+.input-dark {
+  background-color: rgba(9, 9, 11, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #f5f5f5;
+}
+
+.input-dark:focus {
+  border-color: #e50914;
+  box-shadow: 0 0 0 3px rgba(229, 9, 20, 0.25);
+  outline: none;
 }

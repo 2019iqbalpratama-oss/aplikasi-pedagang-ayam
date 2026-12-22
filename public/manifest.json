@@ -1,17 +1,17 @@
 {
-  "name": "Sistem Dagang Ayam — Kasir Mobile",
-  "short_name": "Kasir Ayam",
-  "description": "Aplikasi POS mobile-first untuk pedagang ayam dan manajemen pasar harian.",
+  "name": "Keuangan H.Komeng",
+  "short_name": "H.Komeng",
+  "description": "Keuangan H.Komeng — Sistem Kasir & Pencatatan Keuangan",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f1f5f9",
-  "theme_color": "#065f46",
+  "background_color": "#0B0B0D",
+  "theme_color": "#E50914",
   "icons": [
     {
-      "src": "/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/images/logo-h-komeng.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]

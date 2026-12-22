@@ -105,6 +105,22 @@ export const api = {
     });
   },
 
+  voidTransaction(idTransaksi, reason, voidedBy = 'ADM-001') {
+    return request(`/admin/transactions/${encodeURIComponent(idTransaksi)}/void`, {
+      method: 'PATCH',
+      body: JSON.stringify({ reason, voided_by: voidedBy }),
+    });
+  },
+
+  fetchMonthlyReport({ month, category = 'semua', userId = '' } = {}) {
+    const params = new URLSearchParams();
+    if (month) params.set('month', month);
+    if (category) params.set('category', category);
+    if (userId && userId !== 'ALL') params.set('userId', userId);
+    const qs = params.toString();
+    return request(`/admin/reports/monthly${qs ? `?${qs}` : ''}`);
+  },
+
   fetchAdminUsers() {
     return request('/admin/users');
   },

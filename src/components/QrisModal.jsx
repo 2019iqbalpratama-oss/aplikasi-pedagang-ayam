@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { X, QrCode, CheckCircle2, Pencil, RotateCcw } from 'lucide-react';
+import BrandLogo from './BrandLogo';
 import { formatRupiah, formatRupiahInput, parseRupiahInput } from '../data/mockData';
 
 export default function QrisModal({
@@ -45,23 +46,24 @@ export default function QrisModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
-      <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden animate-in fade-in">
+      <div className="w-full max-w-md glass-card rounded-t-3xl sm:rounded-3xl overflow-hidden">
         {/* Header */}
-        <div className="px-5 pt-4 pb-3 border-b border-slate-100 flex items-center justify-between">
+        <div className="px-5 pt-4 pb-3 border-b border-white/10 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200/70 flex items-center justify-center text-emerald-800 shrink-0">
-              <QrCode className="w-5 h-5" />
-            </div>
+            <BrandLogo size="sm" rounded="rounded-lg" />
             <div className="min-w-0">
-              <h2 className="text-base font-bold text-slate-900 leading-tight truncate">
+              <div className="text-[10px] font-bold uppercase tracking-widest text-[#E50914]">
+                Keuangan H.Komeng
+              </div>
+              <h2 className="text-base font-bold text-[#F5F5F5] leading-tight truncate">
                 {title}
               </h2>
-              <p className="text-xs text-slate-500 truncate">{subtitle}</p>
+              <p className="text-xs text-[#A1A1AA] truncate">{subtitle}</p>
             </div>
           </div>
 
@@ -70,31 +72,31 @@ export default function QrisModal({
             onClick={onClose}
             disabled={isSaving}
             aria-label="Tutup QRIS"
-            className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors shrink-0"
+            className="w-10 h-10 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 flex items-center justify-center transition-colors shrink-0 disabled:opacity-40"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="px-5 py-4 space-y-4 max-h-[82dvh] overflow-y-auto">
+        <div className="px-5 py-4 space-y-4 max-h-[78dvh] overflow-y-auto">
           {/* Nominal Bayar Besar */}
-          <div className="rounded-2xl bg-[#F6F8F7] border border-slate-200/80 p-4 text-center">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          <div className="rounded-2xl bg-zinc-950/80 border border-white/10 p-4 text-center">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
               Nominal yang Harus Dibayar
             </div>
 
             {!isEditingAmount ? (
               <div className="mt-1 flex items-center justify-center gap-2">
-                <div className="text-3xl sm:text-4xl font-extrabold text-emerald-900 tabular-nums tracking-tight">
+                <div className="text-3xl sm:text-4xl font-extrabold text-white tabular-nums tracking-tight">
                   {formatRupiah(finalAmount)}
                 </div>
-                {allowAdjust && (
+                {allowAdjust && !isSaving && (
                   <button
                     type="button"
                     onClick={() => setIsEditingAmount(true)}
                     title="Sesuaikan / bulatkan nominal"
-                    className="w-9 h-9 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-emerald-800 hover:border-emerald-300 flex items-center justify-center transition-colors"
+                    className="w-9 h-9 rounded-xl bg-zinc-900 border border-white/15 text-zinc-300 hover:text-white hover:border-[#E50914] flex items-center justify-center transition-colors"
                   >
                     <Pencil className="w-4 h-4" />
                   </button>
@@ -103,7 +105,7 @@ export default function QrisModal({
             ) : (
               <div className="mt-2 space-y-2">
                 <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-zinc-400">
                     Rp
                   </span>
                   <input
@@ -112,21 +114,21 @@ export default function QrisModal({
                     value={rawInput}
                     onChange={handleAmountChange}
                     autoFocus
-                    className="w-full min-h-12 pl-11 pr-4 rounded-xl border border-emerald-500 bg-white text-center text-2xl font-extrabold text-slate-900 tabular-nums focus:outline-none"
+                    className="w-full min-h-12 pl-11 pr-4 rounded-xl input-dark text-center text-2xl font-extrabold tabular-nums"
                   />
                 </div>
                 <div className="flex items-center justify-center gap-1.5 flex-wrap">
                   <button
                     type="button"
                     onClick={() => handleRoundUp(500)}
-                    className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:border-emerald-400"
+                    className="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-white/15 text-xs font-semibold text-zinc-200 hover:border-[#E50914]"
                   >
                     Bulatkan Rp 500
                   </button>
                   <button
                     type="button"
                     onClick={() => handleRoundUp(1000)}
-                    className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:border-emerald-400"
+                    className="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-white/15 text-xs font-semibold text-zinc-200 hover:border-[#E50914]"
                   >
                     Bulatkan Rp 1.000
                   </button>
@@ -137,7 +139,7 @@ export default function QrisModal({
                         setAdjustedAmount(amount);
                         setRawInput(formatRupiahInput(amount));
                       }}
-                      className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-xs font-semibold text-slate-600 flex items-center gap-1"
+                      className="px-2.5 py-1.5 rounded-lg bg-white/10 text-xs font-semibold text-zinc-300 flex items-center gap-1"
                     >
                       <RotateCcw className="w-3 h-3" /> Reset
                     </button>
@@ -145,7 +147,7 @@ export default function QrisModal({
                   <button
                     type="button"
                     onClick={() => setIsEditingAmount(false)}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-800 text-white text-xs font-semibold"
+                    className="px-3 py-1.5 rounded-lg bg-[#E50914] text-white text-xs font-semibold"
                   >
                     Selesai
                   </button>
@@ -154,15 +156,15 @@ export default function QrisModal({
             )}
 
             {merchantLabel && (
-              <div className="mt-1.5 text-xs font-medium text-slate-500">
-                Merchant: <span className="font-semibold text-slate-700">{merchantLabel}</span>
+              <div className="mt-1.5 text-xs font-medium text-[#A1A1AA]">
+                Merchant: <span className="font-semibold text-zinc-200">{merchantLabel}</span>
               </div>
             )}
           </div>
 
-          {/* Kartu Scan QRIS (Terang & Kontras Tinggi untuk Scan Kamera HP) */}
-          <div className="rounded-2xl bg-white border border-slate-200 p-4 flex flex-col items-center shadow-sm">
-            <div className="w-full max-w-[260px] aspect-square rounded-2xl bg-white p-2 border border-slate-100 flex items-center justify-center overflow-hidden">
+          {/* WAJIB: Area Putih Polos di belakang gambar QRIS agar kamera pembeli mudah scan */}
+          <div className="flex flex-col items-center">
+            <div className="bg-white p-4 rounded-xl shadow-lg w-full max-w-[270px] aspect-square flex items-center justify-center">
               {!imgError ? (
                 <img
                   src="/images/qris-sample.png"
@@ -171,30 +173,30 @@ export default function QrisModal({
                   className="w-full h-full object-contain"
                 />
               ) : (
-                <div className="text-center p-4 text-slate-400">
-                  <QrCode className="w-16 h-16 mx-auto mb-2 text-slate-300" />
-                  <p className="text-xs font-semibold text-slate-600">
+                <div className="text-center p-4 text-zinc-600">
+                  <QrCode className="w-16 h-16 mx-auto mb-2 text-zinc-400" />
+                  <p className="text-xs font-semibold text-zinc-800">
                     Gambar QRIS belum tersedia
                   </p>
-                  <p className="text-[11px] mt-1">
+                  <p className="text-[11px] mt-1 text-zinc-500">
                     Letakkan file di <code>public/images/qris-sample.png</code>
                   </p>
                 </div>
               )}
             </div>
-            <p className="mt-2.5 text-[11px] font-medium text-slate-400 text-center">
+            <p className="mt-2.5 text-[11px] font-medium text-[#A1A1AA] text-center">
               Scan menggunakan GoPay, OVO, DANA, ShopeePay, atau Mobile Banking
             </p>
           </div>
         </div>
 
         {/* Footer CTA */}
-        <div className="px-5 pt-3 pb-4 safe-bottom border-t border-slate-100 bg-white space-y-2">
+        <div className="px-5 pt-3 pb-4 safe-bottom border-t border-white/10 bg-[#0B0B0D]/90 space-y-2">
           <button
             type="button"
             disabled={isSaving || finalAmount <= 0}
             onClick={() => onConfirm(finalAmount)}
-            className="w-full min-h-14 rounded-2xl bg-emerald-800 hover:bg-emerald-900 active:scale-[0.99] disabled:opacity-50 text-white font-bold text-base shadow-sm flex items-center justify-center gap-2 transition-all"
+            className="w-full min-h-14 rounded-2xl btn-netflix active:scale-[0.99] disabled:opacity-50 text-white font-bold text-base flex items-center justify-center gap-2 transition-all"
           >
             <CheckCircle2 className="w-5 h-5" />
             {isSaving ? 'Menyimpan...' : 'Pembayaran Diterima / Selesai'}
@@ -203,7 +205,7 @@ export default function QrisModal({
             type="button"
             disabled={isSaving}
             onClick={onClose}
-            className="w-full min-h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition-colors"
+            className="w-full min-h-11 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 font-semibold text-sm transition-colors disabled:opacity-40"
           >
             Batal
           </button>
