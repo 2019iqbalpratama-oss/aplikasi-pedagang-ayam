@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { X, QrCode, CheckCircle2, Pencil, RotateCcw } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import BrandLogo from './BrandLogo';
 import { formatRupiah, formatRupiahInput, parseRupiahInput } from '../data/mockData';
+import { DEFAULT_STATIC_QRIS, generateDynamicQris } from '../utils/qrisDynamic';
 
 export default function QrisModal({
   isOpen,
@@ -9,6 +11,7 @@ export default function QrisModal({
   title = 'Pembayaran QRIS',
   subtitle = 'Tunjukkan layar ini ke pembeli untuk scan',
   merchantLabel,
+  staticQris = DEFAULT_STATIC_QRIS,
   allowAdjust = true,
   isSaving = false,
   onClose,
@@ -28,9 +31,18 @@ export default function QrisModal({
     }
   }, [isOpen, amount]);
 
-  if (!isOpen) return null;
-
   const finalAmount = Math.max(0, Math.round(Number(adjustedAmount) || 0));
+
+  const dynamicQrisPayload = useMemo(() => {
+    if (!isOpen || finalAmount <= 0) return null;
+    try {
+      return generateDynamicQris(staticQris, finalAmount);
+    } catch {
+      return null;
+    }
+  }, [isOpen, staticQris, finalAmount]);
+
+  if (!isOpen) return null;
 
   const handleRoundUp = (step) => {
     const rounded = Math.ceil(finalAmount / step) * step;
@@ -82,8 +94,15 @@ export default function QrisModal({
         <div className="px-5 py-4 space-y-4 max-h-[78dvh] overflow-y-auto">
           {/* Nominal Bayar Besar */}
           <div className="rounded-2xl bg-zinc-950/80 border border-white/10 p-4 text-center">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
-              Nominal yang Harus Dibayar
+            <div className="flex items-center justify-center gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                Nominal yang Harus Dibayar
+              </span>
+              {dynamicQrisPayload && (
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold">
+                  QRIS Dinamis
+                </span>
+              )}
             </div>
 
             {!isEditingAmount ? (
@@ -162,10 +181,19 @@ export default function QrisModal({
             )}
           </div>
 
-          {/* WAJIB: Area Putih Polos di belakang gambar QRIS agar kamera pembeli mudah scan */}
+          {/* Area Putih Polos di belakang QR Code agar kamera pembeli mudah scan */}
           <div className="flex flex-col items-center">
-            <div className="bg-white p-4 rounded-xl shadow-lg w-full max-w-[270px] aspect-square flex items-center justify-center">
-              {!imgError ? (
+            <div className="bg-white p-4 rounded-xl shadow-lg w-full max-w-[270px] aspect-square flex flex-col items-center justify-center">
+              {dynamicQrisPayload ? (
+                <QRCodeSVG
+                  value={dynamicQrisPayload}
+                  size={232}
+                  level="M"
+                  bgColor="#FFFFFF"
+                  fgColor="#000000"
+                  className="w-full h-full max-w-[232px] max-h-[232px]"
+                />
+              ) : !imgError ? (
                 <img
                   src="/images/qris-sample.jpeg"
                   alt="Kode QRIS Pembayaran"
@@ -185,7 +213,9 @@ export default function QrisModal({
               )}
             </div>
             <p className="mt-2.5 text-[11px] font-medium text-[#A1A1AA] text-center">
-              Scan menggunakan GoPay, OVO, DANA, ShopeePay, atau Mobile Banking
+              {dynamicQrisPayload
+                ? 'Nominal otomatis terisi saat di-scan (DANA, GoPay, OVO, ShopeePay, Mobile Banking)'
+                : 'Scan menggunakan GoPay, OVO, DANA, ShopeePay, atau Mobile Banking'}
             </p>
           </div>
         </div>
