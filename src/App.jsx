@@ -232,6 +232,7 @@ export default function App() {
         item_type,
         metode_bayar,
         nama_pembeli: metode_bayar === 'BON/HUTANG' ? nama_pembeli : '',
+        total_bayar,
         final_total_bayar,
         catatan,
         items: soldItems,

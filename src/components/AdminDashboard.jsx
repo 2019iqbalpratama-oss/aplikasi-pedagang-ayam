@@ -879,11 +879,13 @@ export default function AdminDashboard({
                                 isVoid ? 'line-through text-zinc-500' : ''
                               }`}
                             >
-                              {(tx.items || [])
-                                .map(
-                                  (i) => `${i.nama_item} (${formatItemQuantityLabel(i)})`
-                                )
-                                .join(', ')}
+                              {(tx.items || []).length > 0
+                                ? (tx.items || [])
+                                    .map(
+                                      (i) => `${i.nama_item} (${formatItemQuantityLabel(i)})`
+                                    )
+                                    .join(', ')
+                                : tx.catatan || 'Pembayaran QRIS Cepat'}
                             </p>
                           )}
 

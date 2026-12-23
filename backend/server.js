@@ -559,6 +559,45 @@ app.post('/api/transactions', async (req, res) => {
       });
     }
     if (itemsPayload.length === 0) {
+      // Dukung pembayaran QRIS cepat langsung pakai nominal (seperti Toko Sayuran, kategori tetap 'ayam')
+      const directQrisTotal = Math.round(
+        Number(req.body?.final_total_bayar || req.body?.total_bayar) || 0
+      );
+      if (metodeBayar === 'QRIS' && directQrisTotal > 0) {
+        const directNote = catatan || 'Pembayaran QRIS Cepat';
+        const insertTxRes = await client.query(
+          `INSERT INTO transactions
+             (id_transaksi, id_user, item_type, metode_bayar, nama_pembeli, status_lunas,
+              total_berat_kg, total_pcs, total_bayar, catatan)
+           VALUES ($1, $2, 'ayam', 'QRIS', '', TRUE, 0, 0, $3, $4)
+           RETURNING created_at`,
+          [idTransaksi, merchant.id_user, directQrisTotal, directNote]
+        );
+
+        await client.query('COMMIT');
+
+        return res.status(201).json({
+          id_transaksi: idTransaksi,
+          id_user: merchant.id_user,
+          nama_pedagang: merchant.nama,
+          user_role: merchant.role,
+          item_type: 'ayam',
+          timestamp: insertTxRes.rows[0].created_at.toISOString(),
+          metode_bayar: 'QRIS',
+          nama_pembeli: '',
+          status_lunas: true,
+          status: 'ACTIVE',
+          void_reason: null,
+          voided_at: null,
+          voided_by: null,
+          total_berat_kg: 0,
+          total_pcs: 0,
+          total_bayar: directQrisTotal,
+          catatan: directNote,
+          items: [],
+        });
+      }
+
       await client.query('ROLLBACK');
       return res.status(400).json({ message: 'Minimal satu item ayam harus diisi.' });
     }

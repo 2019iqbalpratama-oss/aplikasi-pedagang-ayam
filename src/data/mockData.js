@@ -518,28 +518,32 @@ export function buildWhatsAppReceiptText(tx, merchantName) {
     `--------------------------------`,
   ];
 
-  (tx.items || []).forEach((item) => {
-    const unit = item.satuan || 'kg';
-    if (unit === 'pcs') {
-      lines.push(
-        `• ${item.nama_item}\n  ${item.qty_pcs} pcs × ${formatRupiah(item.harga_per_kg)}/pcs = ${formatRupiah(item.subtotal)}`
-      );
-    } else if (item.input_mode === 'nominal') {
-      const grams = item.berat_gram || kgToGrams(item.berat_kg);
-      lines.push(
-        `• ${item.nama_item} (Nominal)\n  ≈ ${formatGram(grams)} (${formatKg(item.berat_kg)} kg) @ ${formatRupiah(item.harga_per_kg)}/kg = ${formatRupiah(item.subtotal)}`
-      );
-    } else if (item.input_mode === 'seadanya') {
-      const grams = item.berat_gram || kgToGrams(item.berat_kg);
-      lines.push(
-        `• ${item.nama_item} (Seadanya)\n  ${formatGram(grams)} (${formatKg(item.berat_kg)} kg) × ${formatRupiah(item.harga_per_kg)}/kg = ${formatRupiah(item.subtotal)}`
-      );
-    } else {
-      lines.push(
-        `• ${item.nama_item}\n  ${formatKg(item.berat_kg)} kg × ${formatRupiah(item.harga_per_kg)}/kg = ${formatRupiah(item.subtotal)}`
-      );
-    }
-  });
+  if ((tx.items || []).length === 0) {
+    lines.push(`• ${tx.catatan || 'Pembayaran QRIS Cepat'}`);
+  } else {
+    (tx.items || []).forEach((item) => {
+      const unit = item.satuan || 'kg';
+      if (unit === 'pcs') {
+        lines.push(
+          `• ${item.nama_item}\n  ${item.qty_pcs} pcs × ${formatRupiah(item.harga_per_kg)}/pcs = ${formatRupiah(item.subtotal)}`
+        );
+      } else if (item.input_mode === 'nominal') {
+        const grams = item.berat_gram || kgToGrams(item.berat_kg);
+        lines.push(
+          `• ${item.nama_item} (Nominal)\n  ≈ ${formatGram(grams)} (${formatKg(item.berat_kg)} kg) @ ${formatRupiah(item.harga_per_kg)}/kg = ${formatRupiah(item.subtotal)}`
+        );
+      } else if (item.input_mode === 'seadanya') {
+        const grams = item.berat_gram || kgToGrams(item.berat_kg);
+        lines.push(
+          `• ${item.nama_item} (Seadanya)\n  ${formatGram(grams)} (${formatKg(item.berat_kg)} kg) × ${formatRupiah(item.harga_per_kg)}/kg = ${formatRupiah(item.subtotal)}`
+        );
+      } else {
+        lines.push(
+          `• ${item.nama_item}\n  ${formatKg(item.berat_kg)} kg × ${formatRupiah(item.harga_per_kg)}/kg = ${formatRupiah(item.subtotal)}`
+        );
+      }
+    });
+  }
 
   lines.push(`--------------------------------`);
   if (Number(tx.total_berat_kg) > 0) {

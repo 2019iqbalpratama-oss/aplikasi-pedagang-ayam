@@ -273,48 +273,61 @@ export default function RiwayatPedagang({
 
                   {/* Daftar Item dalam Struk */}
                   <div className="bg-zinc-950/75 rounded-xl p-2.5 space-y-1.5 border border-white/10">
-                    {(tx.items || []).map((item, idx) => {
-                      const unit = item.satuan || 'kg';
-                      return (
-                        <div
-                          key={`${tx.id_transaksi}-${item.id_item}-${idx}`}
-                          className="flex items-start justify-between gap-2 text-xs"
+                    {(tx.items || []).length === 0 ? (
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span
+                          className={`font-semibold text-zinc-200 ${
+                            isVoid ? 'line-through text-zinc-400' : ''
+                          }`}
                         >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span
-                                className={`font-bold text-zinc-100 ${
-                                  isVoid ? 'line-through text-zinc-400' : ''
-                                }`}
-                              >
-                                {item.nama_item}
-                              </span>
-                              {item.input_mode === 'seadanya' && (
-                                <span className="px-1.5 py-0.2 rounded bg-white/10 text-[10px] font-semibold text-zinc-300">
-                                  Seadanya
-                                </span>
-                              )}
-                              {item.input_mode === 'nominal' && (
-                                <span className="px-1.5 py-0.2 rounded bg-[#E50914]/20 border border-[#E50914]/35 text-[10px] font-semibold text-red-200">
-                                  Nominal
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] text-[#A1A1AA] font-medium tabular-nums mt-0.5">
-                              {formatItemQuantityLabel(item)} &times;{' '}
-                              {formatRupiah(item.harga_per_kg)}/{unit}
-                            </div>
-                          </div>
-                          <span
-                            className={`font-bold tabular-nums shrink-0 ${
-                              isVoid ? 'line-through text-zinc-500' : 'text-white'
-                            }`}
+                          {tx.catatan || 'Pembayaran QRIS Cepat'}
+                        </span>
+                        <span className="text-[11px] font-bold text-teal-300">QRIS</span>
+                      </div>
+                    ) : (
+                      (tx.items || []).map((item, idx) => {
+                        const unit = item.satuan || 'kg';
+                        return (
+                          <div
+                            key={`${tx.id_transaksi}-${item.id_item}-${idx}`}
+                            className="flex items-start justify-between gap-2 text-xs"
                           >
-                            {formatRupiah(item.subtotal)}
-                          </span>
-                        </div>
-                      );
-                    })}
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span
+                                  className={`font-bold text-zinc-100 ${
+                                    isVoid ? 'line-through text-zinc-400' : ''
+                                  }`}
+                                >
+                                  {item.nama_item}
+                                </span>
+                                {item.input_mode === 'seadanya' && (
+                                  <span className="px-1.5 py-0.2 rounded bg-white/10 text-[10px] font-semibold text-zinc-300">
+                                    Seadanya
+                                  </span>
+                                )}
+                                {item.input_mode === 'nominal' && (
+                                  <span className="px-1.5 py-0.2 rounded bg-[#E50914]/20 border border-[#E50914]/35 text-[10px] font-semibold text-red-200">
+                                    Nominal
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-[#A1A1AA] font-medium tabular-nums mt-0.5">
+                                {formatItemQuantityLabel(item)} &times;{' '}
+                                {formatRupiah(item.harga_per_kg)}/{unit}
+                              </div>
+                            </div>
+                            <span
+                              className={`font-bold tabular-nums shrink-0 ${
+                                isVoid ? 'line-through text-zinc-500' : 'text-white'
+                              }`}
+                            >
+                              {formatRupiah(item.subtotal)}
+                            </span>
+                          </div>
+                        );
+                      })
+                    )}
                   </div>
 
                   {/* Total */}
